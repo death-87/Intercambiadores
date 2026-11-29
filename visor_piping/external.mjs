@@ -3,7 +3,7 @@ import {pipeFrame} from './pipe_path.mjs';
 export const EXTERNAL_TYPES={support:'Soporte de concreto',tank:'Estanque de almacenamiento'};
 
 export function validateExternalObjects(objects=[]){
- if(!Array.isArray(objects)||objects.length>30)throw Error('Se admiten hasta 30 elementos externos.');
+ if(!Array.isArray(objects)||objects.length>100)throw Error('Se admiten hasta 100 elementos externos.');
  const ids=new Set();
  for(const object of objects){
   if(!object||typeof object.id!=='string'||!/^[a-zA-Z0-9_-]{1,64}$/.test(object.id)||ids.has(object.id)||
