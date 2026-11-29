@@ -71,9 +71,16 @@ def pdf_piping(diseno,imagen):
 
 def mostrar_piping(validar_equipo=None):
     from portal import ir_inicio
-    st.markdown('''<style>[data-testid="stSidebar"],[data-testid="stSidebarNav"],[data-testid="collapsedControl"]{display:none}.jn-piping-head{padding:23px 27px;background:#102a3b;border-radius:14px;margin:12px 0 22px;color:white}.jn-piping-head small{color:#76d4bd;letter-spacing:1.5px;font-size:10px}.jn-piping-head h1{color:#f4f9fb;font-size:27px;margin:8px 0;padding:0}.jn-piping-head p{color:#acc5d3;font-size:12px;margin:0}</style>''',unsafe_allow_html=True)
-    st.button('← Inicio de Jndigital',key='jn_piping_inicio',on_click=ir_inicio)
-    st.markdown('''<header class="jn-piping-head"><small>JNDIGITAL / SOLUCIONES</small><h1>Piping e isométricos</h1><p>Conecta líneas, válvulas y boquillas de equipos en un mismo ensamblaje.</p></header>''',unsafe_allow_html=True)
+    st.markdown(
+        """<style>
+        [data-testid="stSidebar"], [data-testid="stSidebarNav"], [data-testid="collapsedControl"] { display:none }
+        .jn-piping-header { border-bottom:1px solid #d5e0e5; margin-bottom:6px; padding-bottom:8px }
+        .jn-piping-header h1 { font-size:1.65rem; margin:0; padding:0 }
+        </style>""",
+        unsafe_allow_html=True,
+    )
+    st.button('← Inicio de JNDigital',key='jn_piping_inicio',on_click=ir_inicio)
+    st.markdown('<header class="jn-piping-header"><h1>Piping e isométricos</h1></header>',unsafe_allow_html=True)
     if st.session_state.pop('jn_piping_go_assembly',False):st.session_state['jn_piping_mode']='Ensamblaje de piping'
     if st.session_state.pop('jn_piping_go_equipment',False):st.session_state['jn_piping_mode']='Herramientas de equipo'
     mode=st.radio('Área de trabajo',['Ensamblaje de piping','Herramientas de equipo'],horizontal=True,key='jn_piping_mode')
@@ -84,16 +91,16 @@ def mostrar_piping(validar_equipo=None):
     if 'jn_piping_load_token' not in st.session_state:st.session_state['jn_piping_load_token']='inicio'
     from piping_r2 import mostrar_cuenta, guardar_proyecto
     project_config, project_authorized = mostrar_cuenta()
-    with st.expander('Continuar un proyecto guardado en otro equipo'):
+    with st.expander('Importar respaldo JSON'):
         upload=st.file_uploader('Diseño de piping',type=['json'],key='jn_piping_import')
-        if st.button('Cargar este diseño',key='jn_piping_import_apply',disabled=upload is None):
+        if st.button('Abrir diseño',key='jn_piping_import_apply',disabled=upload is None):
             try:
                 raw=upload.getvalue()
                 if len(raw)>32_000_000:raise ValueError('El JSON supera 32 MB.')
                 design=validar_piping(json.loads(raw));st.session_state.pop('jn_r2_target', None);st.session_state['jn_piping_design']=design;st.session_state['jn_piping_import_sequence']=st.session_state.get('jn_piping_import_sequence',0)+1;st.session_state['jn_piping_load_token']=hashlib.sha256(raw).hexdigest()+':'+str(st.session_state['jn_piping_import_sequence']);st.session_state['jn_piping_imported']=True
             except (ValueError,TypeError,KeyError) as e:st.error(str(e))
     target = st.session_state.get('jn_r2_target') if project_authorized else None
-    value=declarar_piping()(initial_data=st.session_state.get('jn_piping_design'),load_token=st.session_state['jn_piping_load_token'],imported=st.session_state.get('jn_piping_imported',False),equipment_import=st.session_state.get('jn_piping_pending_equipment'),equipment_import_token=st.session_state.get('jn_piping_equipment_import_token'),project_cloud_ready=project_authorized, owner_exports=project_authorized, project_target={'name': target['name'], 'designId': target['design_id']} if target else None,project_ack=st.session_state.get('jn_project_ack'),height=940,key='jn_piping_editor',default=None)
+    value=declarar_piping()(initial_data=st.session_state.get('jn_piping_design'),load_token=st.session_state['jn_piping_load_token'],imported=st.session_state.get('jn_piping_imported',False),equipment_import=st.session_state.get('jn_piping_pending_equipment'),equipment_import_token=st.session_state.get('jn_piping_equipment_import_token'),project_cloud_ready=project_authorized, owner_exports=project_authorized, project_target={'name': target['name'], 'designId': target['design_id']} if target else None,project_ack=st.session_state.get('jn_project_ack'),height=720,key='jn_piping_editor',default=None)
     st.session_state['jn_piping_imported']=False
     if isinstance(value,dict) and value.get('token') == st.session_state['jn_piping_load_token'] and value.get('action') in ('update','export_pdf','equipment_applied','equipment_error','edit_equipment','save_project'):
         try:
@@ -138,15 +145,35 @@ def mostrar_piping(validar_equipo=None):
         for equipment in design.get('equipments',[]):
             for warning in equipment.get('warnings',[]):st.caption(equipment['tag']+' · '+warning)
         name=re.sub(r'[^\w.-]+','_',design['title'])[:100] or 'Piping'
-        prepared=st.session_state.get('jn_piping_pdf');digest=hashlib.sha256(json.dumps(design,sort_keys=True).encode()).hexdigest()
-        if project_authorized and prepared and prepared[0]==digest:st.download_button('Descargar isométrico PDF',prepared[1],name+'.pdf','application/pdf',key='jn_piping_download_pdf',type='primary')
-        elif project_authorized and prepared:st.caption('El diseño cambió. Pulsa «Isométrico PDF» en el editor para actualizar el documento.')
         rows=materiales_piping(design)
-        if rows:
-            st.subheader('Listado de materiales')
-            frame=pd.DataFrame(rows).rename(columns={'description':'Elemento','nps':'Medida NPS','rating':'Clase','quantity':'Cantidad','lengthMM':'Largo total (mm)'})
-            st.dataframe(frame,hide_index=True,use_container_width=True)
+        st.subheader('Materiales y documentos')
+        materials_tab, downloads_tab = st.tabs(['Listado de materiales', 'Descargas'])
+        frame = pd.DataFrame(rows).rename(columns={
+            'description':'Elemento', 'nps':'Medida NPS', 'rating':'Clase',
+            'quantity':'Cantidad', 'lengthMM':'Largo total (mm)',
+        })
+        with materials_tab:
+            if rows:
+                st.dataframe(frame,hide_index=True,use_container_width=True)
+            else:
+                st.caption('Agrega componentes para generar el listado.')
+        with downloads_tab:
+            st.download_button(
+                'Descargar respaldo JSON', json.dumps(design,ensure_ascii=False,indent=2).encode(),
+                name+'.json','application/json',key='jn_piping_json',
+            )
             if project_authorized:
-                st.download_button('Descargar materiales CSV',frame.to_csv(index=False).encode('utf-8-sig'),name+'_materiales.csv','text/csv',key='jn_piping_csv')
-        st.download_button('Descargar respaldo JSON',json.dumps(design,ensure_ascii=False,indent=2).encode(),name+'.json','application/json',key='jn_piping_json')
-    st.caption('Descarga el JSON para conservar tu diseño y volver a abrirlo en otro equipo. El propietario también puede guardar copias privadas en la nube. Los largos de accesorios y válvulas son configurables; bridas y diámetros usan el catálogo de Intercambiadores.')
+                if rows:
+                    st.download_button(
+                        'Descargar materiales CSV', frame.to_csv(index=False).encode('utf-8-sig'),
+                        name+'_materiales.csv','text/csv',key='jn_piping_csv',
+                    )
+                prepared=st.session_state.get('jn_piping_pdf')
+                digest=hashlib.sha256(json.dumps(design,sort_keys=True).encode()).hexdigest()
+                if prepared and prepared[0]==digest:
+                    st.download_button(
+                        'Descargar isométrico PDF',prepared[1],name+'.pdf','application/pdf',
+                        key='jn_piping_download_pdf',type='primary',
+                    )
+                else:
+                    st.caption('Genera el PDF desde Exportar → Isométrico PDF en el editor.')

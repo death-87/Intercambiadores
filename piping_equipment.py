@@ -27,32 +27,47 @@ def seleccionar_equipo():
 
 
 def mostrar_herramientas_equipo(validar_equipo):
-    st.info('Diseña el equipo con las herramientas de Intercambiadores. «Usar este equipo en Piping» lo incorpora al ensamblaje con sus boquillas disponibles. No se guarda en Sheets.')
+    st.subheader('Equipos del ensamblaje')
+    st.caption('Crea un equipo, importa un intercambiador o selecciona uno del ensamblaje para editarlo.')
     equipments=st.session_state.get('jn_piping_design',{}).get('equipments',[])
     if equipments:
         ids=[None]+[e['id'] for e in equipments]
         if st.session_state.get('piping_equipment_existing') not in ids:st.session_state['piping_equipment_existing']=None
         st.selectbox('Equipo del ensamblaje · nameplate / TAG',ids,format_func=lambda id:next((e['tag'] for e in equipments if e['id']==id),'Seleccionar equipo…'),key='piping_equipment_existing',on_change=seleccionar_equipo)
-    with st.expander('Nuevo equipo / abrir equipo existente',expanded='jn_piping_equipment_draft' not in st.session_state):
-        tag=st.text_input('TAG del nuevo equipo',value='E-101',max_chars=80,key='piping_new_equipment_tag')
-        vertical=st.checkbox('Equipo vertical',value=True,key='piping_new_vertical')
-        if st.button('Crear equipo para este ensamblaje'):
-            st.session_state['jn_piping_equipment_draft']=nuevo_equipo(tag.strip() or 'E-101',vertical)
-            st.session_state['jn_piping_equipment_id']='e'+uuid.uuid4().hex
-            st.session_state['jn_piping_equipment_selection']=uuid.uuid4().hex
-        upload=st.file_uploader('Respaldo JSON de Intercambiadores',type=['json'],key='piping_equipment_upload')
-        if st.button('Abrir respaldo del intercambiador',disabled=upload is None):
-            try:
-                if validar_equipo is None:raise ValueError('No está disponible el validador de equipos.')
-                if upload.size>8_000_000:raise ValueError('El respaldo supera 8 MB.')
-                draft=validar_equipo(json.loads(upload.getvalue()))
-                if draft.get('stackedEquipment'):raise ValueError('Abre los equipos por separado para incorporar todas sus boquillas al ensamblaje.')
-                st.session_state['jn_piping_equipment_draft']=draft;st.session_state['jn_piping_equipment_id']='e'+uuid.uuid4().hex;st.session_state['jn_piping_equipment_selection']=uuid.uuid4().hex
-            except (ValueError,TypeError,KeyError) as e:st.error(str(e))
+    with st.expander('Crear o importar equipo',expanded='jn_piping_equipment_draft' not in st.session_state):
+        new_column, import_column = st.columns(2)
+        with new_column:
+            st.markdown('**Nuevo equipo**')
+            tag=st.text_input('TAG del nuevo equipo',value='E-101',max_chars=80,key='piping_new_equipment_tag')
+            vertical=st.checkbox('Equipo vertical',value=True,key='piping_new_vertical')
+            if st.button('Crear equipo'):
+                st.session_state['jn_piping_equipment_draft']=nuevo_equipo(tag.strip() or 'E-101',vertical)
+                st.session_state['jn_piping_equipment_id']='e'+uuid.uuid4().hex
+                st.session_state['jn_piping_equipment_selection']=uuid.uuid4().hex
+        with import_column:
+            st.markdown('**Importar un intercambiador**')
+            upload=st.file_uploader('Respaldo JSON de Intercambiadores',type=['json'],key='piping_equipment_upload')
+            if st.button('Abrir respaldo del intercambiador',disabled=upload is None):
+                try:
+                    if validar_equipo is None:raise ValueError('No está disponible el validador de equipos.')
+                    if upload.size>8_000_000:raise ValueError('El respaldo supera 8 MB.')
+                    draft=validar_equipo(json.loads(upload.getvalue()))
+                    if draft.get('stackedEquipment'):raise ValueError('Abre los equipos por separado para incorporar todas sus boquillas al ensamblaje.')
+                    st.session_state['jn_piping_equipment_draft']=draft;st.session_state['jn_piping_equipment_id']='e'+uuid.uuid4().hex;st.session_state['jn_piping_equipment_selection']=uuid.uuid4().hex
+                except (ValueError,TypeError,KeyError) as e:st.error(str(e))
     draft=st.session_state.get('jn_piping_equipment_draft')
     if not draft:return
     st.subheader('Equipo en edición: '+(draft.get('nameplate') or 'Sin nameplate'))
-    st.caption('Para respaldar el conjunto completo, primero incorpora los cambios con «Usar este equipo en Piping» y después pulsa «Guardar proyecto» en el ensamblaje. Edita forma, tapas y boquillas. «Usar este equipo en Piping» actualiza el mismo equipo y conserva su ubicación y giro en el ensamblaje.')
+    st.caption('Pulsa «Usar este equipo en Piping» para incorporar el equipo y volver al ensamblaje.')
+    with st.expander('Boquillas del borrador'):
+        nozzles = [
+            {'TAG': nozzle.get('tagName') or 'Sin TAG', 'Clase': nozzle.get('rating') or '—'}
+            for nozzle in draft.get('nozzles', [])
+        ]
+        if nozzles:
+            st.dataframe(nozzles, hide_index=True, use_container_width=True)
+        else:
+            st.caption('Agrega una boquilla en el editor para crear un punto de conexión.')
     value=declarar_visor()(initial_data=draft,selected_tag=draft.get('nameplate'),selection_token=st.session_state['jn_piping_equipment_selection'],draft_key='PIPING_'+st.session_state['jn_piping_equipment_id'],piping_mode=True,piping_equipment_id=st.session_state['jn_piping_equipment_id'],readonly=False,height=1100,key='piping_equipment_builder',default=None)
     if not isinstance(value,dict) or value.get('builder_token')!=st.session_state['jn_piping_equipment_selection']:return
     if value.get('action')=='change' and value.get('data'):

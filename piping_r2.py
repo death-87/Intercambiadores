@@ -82,10 +82,10 @@ def mostrar_cuenta():
     owner = logged_in and st.user.get("email_verified") is True and (
         st.user.get("email", "").strip().casefold() == config["owner_email"].strip().casefold()
     )
-    with st.expander("Cuenta de Piping · Mis diseños"):
+    with st.expander("Mis diseños · Nube privada"):
         if not owner:
             st.session_state.pop("jn_r2_target", None)
-            st.caption("Modo invitado. Puedes diseñar, descargar el JSON y volver a importarlo.")
+            st.caption("Modo invitado · Guarda o abre tus diseños mediante un respaldo JSON.")
             if ready and not logged_in and st.button("Entrar como propietario"):
                 st.login()
             if logged_in:
