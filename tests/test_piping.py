@@ -24,6 +24,9 @@ class PipingTests(unittest.TestCase):
         pipe['pipePitchDeg']=float('nan')
         with self.assertRaises(ValueError):validar_piping(self.design)
 
+    def test_insercion_de_puntos_por_distancia(self):
+        subprocess.run(['node', str(ROOT/'tests'/'point_edit.mjs')], check=True, capture_output=True, text=True)
+
     def test_perfil_reducciones_bw(self):
         subprocess.run(['node',str(ROOT/'tests'/'reducer_profile.mjs')],check=True,capture_output=True,text=True)
 

@@ -4,6 +4,8 @@ import {replaceComponent,REPLACEMENTS} from './replace_component.mjs';
 import {drawPoncho as drawPonchoGeometry} from './poncho_view.mjs';
 import {reducerSection} from './reducer_profile.mjs';
 import {pipeFrame,pipeDistance} from './pipe_path.mjs';
+import {insertPoint} from './point_edit.mjs';
+import {setupWorkspace} from './workspace_ui.mjs';
 import {splitPipe,removeWeld} from './split_pipe.mjs';
 import {DEFAULT_REPAIR_COLOR,REPAIRS,componentCoordinates,removeDetails} from './details.mjs';
 import {drawRepairs,createAnnotations,arrangeAnnotations} from './details_view.mjs';
@@ -33,14 +35,19 @@ for(const section of document.querySelectorAll('details.control-section')){
  });
 }
 const uid=()=>((globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2)).replaceAll('-',''));
-let selectedExternalId=null,externalFormObject=null;
+let selectedExternalId=null,externalFormObject=null,weldSelection=null;
 let selectedRepairId=null,selectedAnnotationId=null,marking=false,weldMode=false,detailTimer=null;
 const STORAGE='jndigital.piping.design.v1';let design=blankDesign(),result=compute(design,catalog),selected=null,selectedEquipmentId=null,continuationId=null,activePort='origin',undo=[],redo=[],loaded=false,loadToken=null,timer=null,labelsVisible=true,serverArgs={},storageWarning='';
 const send=(type,data={})=>window.parent.postMessage({isStreamlitMessage:true,type,...data},'*');
-function height(){send('streamlit:setFrameHeight',{height:Math.max(880,document.body.scrollHeight+8)});}
+function height(){send('streamlit:setFrameHeight',{height:Math.max(540,document.body.scrollHeight+8)});}
 function status(text,error=false){$('status').textContent=text+(storageWarning&&!error?' · '+storageWarning:'');$('status').classList.toggle('error',error||!!storageWarning);}
 function notify(action='update',extra={}){clearTimeout(timer);const transmit=()=>send('streamlit:setComponentValue',{value:{action,token:loadToken,design:structuredClone(design),materials:materialRows(result,catalog),...extra},dataType:'json'});if(action==='update')timer=setTimeout(transmit,350);else transmit();}
-let lastBackupAt=null,lastBackupFile='',pendingCloud=null,lastProjectAck=null;function backupInfo(dirty=true){$('backup-info').textContent=dirty?(lastBackupAt?'Hay cambios posteriores a la última copia. ':'')+'Descarga el JSON para conservar tu diseño.':'Copia preparada el '+lastBackupAt+'. Archivo: '+lastBackupFile+'. Revisa Descargas y conserva el archivo JSON. Para continuar en otro computador, abre ese archivo; esta copia no se guarda en la nube.';}
+let lastBackupAt=null,lastBackupFile='',pendingCloud=null,lastProjectAck=null;function backupInfo(dirty=true){
+ const destination=serverArgs.owner_exports?'Usa Guardar proyecto para respaldarlos en la nube.':'Descarga un respaldo JSON para abrirlo en otro equipo.';
+ $('backup-info').textContent=dirty
+  ? (lastBackupAt?'Cambios posteriores al último respaldo. ':'')+destination
+  : 'Respaldo JSON preparado · '+lastBackupAt+' · '+lastBackupFile;
+}
 function persist(){backupInfo();design.updatedAt=new Date().toISOString();try{if(!serverArgs.owner_exports)localStorage.setItem(STORAGE,JSON.stringify(design));storageWarning='';}catch{storageWarning='El respaldo automático rápido no está disponible. Usa Guardar proyecto o descarga una copia JSON.';status(storageWarning,true);}notify();}
 function setDesign(next,record=true,reframe=false){const wasEmpty=!design.components.length&&!design.equipments?.length;validateDesign(next,catalog);for(const e of next.equipments||[])validateAsset(e.asset);const layout=compute(next,catalog);if(record){undo.push(structuredClone(design));if(undo.length>30)undo.shift();redo=[];}design=next;result=layout;selected=design.components.some(c=>c.id===selected)?selected:null;if(!result.freePorts.some(p=>p.id===activePort))activePort=result.freePorts.at(-1)?.id||'';refresh();persist();renderModel();if(reframe||(wasEmpty&&(design.components.length||design.equipments?.length)))fit('current');}
 function mutate(fn){try{const next=structuredClone(design);fn(next);setDesign(next);return true;}catch(e){status(e.message,true);return false;}}
@@ -85,6 +92,9 @@ function conditional(){const root=(selected?design.components.find(c=>c.id===sel
   $('dim-info').textContent=row?'Bonney Forge · MSS SP-97 · perfil 3D esquemático · '+(kind==='elbolet'?'E '+row.heightMM+' mm · C '+row.cMM+' mm · codo LR 90°':'A '+row.heightMM+' mm · B '+row.topMM+' mm · C '+row.baseMM+' mm'):'Sin combinación NPS en el catálogo.';
  }
  $('length').disabled=catalogFitting;
+ const source=catalogFitting?catalog.branchFittings?.[kind]?.source:null;
+ $('catalog-source').hidden=!source;
+ if(source)$('catalog-source').href=source;
  $('attach').disabled=!selected||!activePort;$('apply').disabled=!selected;$('delete').disabled=!selected;
  $('add').disabled=Boolean(selected)||catalogFitting&&!$('out-nps').value||kind==='gauge'&&p?.threadGender!=='male'||(['weldolet','sockolet','thredolet','latrolet','elbolet','poncho'].includes(kind)?!$('run-pipe').value:!activePort);
 }
@@ -169,16 +179,22 @@ function applyExternal(snap=false){
   status(snap?'Soporte colocado bajo el tramo.':'Elemento externo actualizado.');
 }
 
+const countLabel=(count,singular,plural)=>count+' '+(count===1?singular:plural);
 function refresh(){
  refreshLineColor();refreshExternalUI();
- $('title').value=design.title;$('direction').value=design.direction;$('direction').disabled=design.components.length>0;$('count').textContent=design.components.length+' componentes · '+(design.repairs||[]).length+' reparaciones · '+(design.annotations||[]).length+' marcas · '+(design.externalObjects||[]).length+' externos';$('project').textContent=design.title;$('empty').hidden=design.components.length>0||(design.equipments||[]).length>0||(design.externalObjects||[]).length>0;
+ $('title').value=design.title;$('direction').value=design.direction;$('direction').disabled=design.components.length>0;const counts=[countLabel(design.components.length,'componente','componentes')];
+ const supports=(design.externalObjects||[]).filter(object=>object.kind==='support').length;
+ const welds=design.components.filter(component=>component.weldTag).length;
+ if(supports)counts.push(countLabel(supports,'soporte','soportes'));
+ if(welds)counts.push(countLabel(welds,'cordón','cordones'));
+ $('count').textContent=counts.join(' · ');$('project').textContent=design.title;$('empty').hidden=design.components.length>0||(design.equipments||[]).length>0||(design.externalObjects||[]).length>0;
  $('port').replaceChildren(...result.freePorts.map(p=>new Option(p.label+(p.nps?' · '+item(catalog,p.nps).label:''),p.id)));$('port').value=activePort;
  const p=result.ports.get(activePort);$('port-info').textContent=p?`X ${p.position[0].toFixed(1)} · Y ${p.position[1].toFixed(1)} · Z ${p.position[2].toFixed(1)} mm${p.endType==='flanged'?' · Enflanchado '+p.rating:''}`:'No quedan extremos abiertos. Selecciona un elemento para modificarlo.';
  const eqid=$('equipment').value;$('equipment').replaceChildren(...(design.equipments||[]).map(e=>new Option(e.tag,e.id)));if((design.equipments||[]).some(e=>e.id===eqid))$('equipment').value=eqid;equipmentForm();
  const run=$('run-pipe').value;$('run-pipe').replaceChildren(...result.nodes.filter(n=>(n.kind==='pipe'||n.kind==='elbow')).map(n=>new Option(n.tag+' · '+item(catalog,n.nps).label+' · '+n.length.toFixed(0)+' mm',n.id)));if(result.nodes.some(n=>(n.kind==='pipe'||n.kind==='elbow')&&n.id===run))$('run-pipe').value=run;
- $('component-list').replaceChildren(...result.nodes.map(n=>new Option(n.tag+' · '+(n.longRadius?'Codo LR '+n.bendAngle+'°':TYPES[n.kind])+(n.kind==='valve'?' '+VALVES[n.valveType]:n.kind==='reducer'?' '+(n.reduction==='eccentric'?'excéntrico':'concéntrico'):'')+' · '+item(catalog,n.nps).label,n.id)));$('component-list').value=selected||'';$('undo').disabled=$('panel-undo').disabled=!undo.length;$('redo').disabled=$('panel-redo').disabled=!redo.length;conditional();refreshContinuation();refreshDetailUI();refreshReplacement();height();
+ $('component-list').replaceChildren(...result.nodes.map(n=>new Option(n.tag+' · '+(n.longRadius?'Codo LR '+n.bendAngle+'°':TYPES[n.kind])+(n.kind==='valve'?' '+VALVES[n.valveType]:n.kind==='reducer'?' '+(n.reduction==='eccentric'?'excéntrico':'concéntrico'):'')+' · '+item(catalog,n.nps).label,n.id)));$('component-list').value=selected||'';$('undo').disabled=!undo.length;$('redo').disabled=!redo.length;conditional();refreshContinuation();refreshDetailUI();refreshReplacement();workspace.refresh();height();
 }
-function continueFrom(id){if(!result.freePorts.some(p=>p.id===id)||!updateSelected())return;clearTimeout(liveTimer);liveSelection=null;activePort=id;if(selected)$('kind').value='pipe';selected=null;selectedEquipmentId=null;const parent=id.split(':')[0];continuationId=design.components.some(c=>c.id===parent)?parent:null;defaults();renderModel();refresh();status('Continúa desde '+result.ports.get(id).label+'. Elige el tipo y pulsa Agregar componente.');}
+function continueFrom(id){if(!result.freePorts.some(p=>p.id===id)||!updateSelected())return;clearOtherSelection();workspace.showPane('build');clearTimeout(liveTimer);liveSelection=null;activePort=id;if(selected)$('kind').value='pipe';selected=null;selectedEquipmentId=null;const parent=id.split(':')[0];continuationId=design.components.some(c=>c.id===parent)?parent:null;defaults();renderModel();refresh();status('Continúa desde '+result.ports.get(id).label+'. Elige el tipo y pulsa Agregar componente.');}
 function refreshContinuation(){
  const source=[selected,continuationId].find(id=>design.components.some(c=>c.id===id)),ports=result.freePorts.filter(p=>source?p.id.startsWith(source+':'):p.id===activePort);
  $('continuation').replaceChildren(...ports.map(p=>{const button=document.createElement('button');button.type='button';button.textContent='Preparar próximo · '+p.label+' · '+(p.endType==='flanged'?'enflanchado':p.endType==='threaded'?'roscado NPT':'para soldar');button.className=p.id===activePort?'primary':'';button.onclick=()=>continueFrom(p.id);return button;}));
@@ -186,7 +202,7 @@ function refreshContinuation(){
  if(host?.kind==='pipe'&&!result.ports.has(host.id+':in')){const note=document.createElement('div');note.className='mode-note';note.textContent='Inicio de '+host.tag+': ocupado por '+(result.nodes.find(n=>n.id===host.parentPort.split(':')[0])?.tag||'la conexión anterior')+'. Para prolongar hacia atrás, selecciona un inicio libre.';$('continuation').prepend(note);}
  const port=result.ports.get(activePort);$('connection-help').textContent=port?.endType==='threaded'?'Salida NPT '+(port.threadGender==='male'?'macho: conecta un codo, una válvula o un manómetro de rosca hembra.':'hembra: continúa con un niple de rosca macho.'):port?'Siguiente conexión: '+port.label+'. '+(port.endType==='flanged'?'Se agrega la contraparte enflanchada al continuar con piping.':'La continuación se une por soldadura.'):'Selecciona otro extremo libre para continuar.';
  const current=result.nodes.find(n=>n.id===selected);
- $('build-mode').textContent=current?'EDITAR SELECCIONADO · '+current.tag:'CONFIGURAR PRÓXIMO COMPONENTE';$('build-mode').classList.toggle('editing',Boolean(current));$('component-heading').textContent=current?'PROPIEDADES DE '+current.tag:'PROPIEDADES DEL PRÓXIMO COMPONENTE';
+ $('build-mode').textContent=current?'Acciones de '+current.tag:'Acciones del componente';$('section-construction').hidden=!current;$('build-mode').classList.toggle('editing',Boolean(current));$('component-heading').textContent=current?'Propiedades':'Nuevo componente';
  $('kind-label').textContent=current?'Tipo del componente seleccionado':'Tipo de componente nuevo';
  $('delete').textContent=current?'Eliminar '+current.tag:'Eliminar seleccionado';
  $('build-context').textContent=current?'Estás modificando '+current.tag+'. Los cambios se aplican de inmediato al componente existente. Para agregar otro, elige Inicio o Salida en Punto de conexión.':port?'Estás preparando un componente NUEVO en '+port.label+'. Los valores de abajo se usarán al pulsar Agregar. No editan el tramo anterior.':'Sin componente seleccionado. Elige un extremo libre para preparar la continuación.';
@@ -205,12 +221,24 @@ function replacementHelp(){
 $('replace-kind').onchange=replacementHelp;
 function applyReplacement(value){const id=selected;if(!id)return;try{clearTimeout(liveTimer);const next=replaceComponent(design,id,value,catalog);liveSelection=null;setDesign(next);selectNode(id);status('Componente reemplazado. TAG y conexiones conservados. Puedes deshacer el cambio.');}catch(error){selectNode(id);status(error.message,true);}}
 $('replace-component').onclick=()=>{if(!updateSelected())return;applyReplacement($('replace-kind').value);};
-function selectNode(id){selectedRepairId=null;const selectedRun=result.nodes.find(n=>n.id===id&&n.kind==='pipe');if(selectedRun)$('repair-host').value=id;const component=design.components.find(c=>c.id===id);if(component&&isOlet(component)){$('run-pipe').value=component.parentPort.split(':')[0];$('tap-offset').value=component.tapOffsetMM;$('branch-yaw').value=component.branchYawDeg??0;$('branch-pitch').value=component.branchPitchDeg??0;$('olet-angle').value=component.branchDirection||(component.branchAngle===45?'inlet':'outlet');}continuationId=id;clearTimeout(liveTimer);liveSelection=null;selected=id;selectedEquipmentId=null;const c=design.components.find(c=>c.id===id);if(c){$('elbolet-profile').value=c.catalogElbolet?'catalog':'manual';for(const [field,key] of [['pad-length','padLengthMM'],['pad-thickness','padThicknessMM'],['pad-coverage','padCoverageDeg'],['pipe-x','pipeXMM'],['pipe-y','pipeYMM'],['pipe-z','pipeZMM'],['pipe-yaw','pipeYawDeg'],['pipe-pitch','pipePitchDeg'],['pipe-curve','pipeCurveDeg'],['pipe-curve-roll','pipeCurveRollDeg'],['outlet-end','outletEnd'],['branch-end','branchEnd'],['tee-entry','teeEntry'],['tee-run-nps','teeRunNps'],['inlet-end','inletEnd'],['valve-connection','valveConnection'],['kind','kind'],['tag','tag'],['nps','nps'],['rating','rating'],['outlet-rating','outletRating'],['length','lengthMM'],['radius','radiusMM'],['branch-length','branchLengthMM'],['roll','rollDeg'],['bend','bendAngle'],['reduction','reduction'],['valve-type','valveType']])$(field).value=(key==='kind'&&c.kind==='reducer'?'reducer-'+c.reduction:key==='kind'&&c.longRadius?'elbowLR':c[key])??(key==='padLengthMM'?250:key==='padThicknessMM'?6:key==='padCoverageDeg'?160:key.startsWith('pipe')?0:key==='inletEnd'?'auto':key==='valveConnection'?'flanged':key==='teeEntry'?'a':key==='teeRunNps'?c.nps:['outletEnd','branchEnd'].includes(key)?'welded':c.rating);$('out-nps').value=c.kind==='tee'?c.branchNps:c.outNps;if(c.kind==='gauge'){const node=result.nodes.find(n=>n.id===id);$('length').value=c.gaugeDiameterMM??Number((node.length-node.odMM*.85).toFixed(3));}status('Seleccionado '+c.tag+'. Los cambios se actualizan automáticamente.');}refresh();highlight();}
+function selectNode(id){clearOtherSelection();const selectedRun=result.nodes.find(n=>n.id===id&&n.kind==='pipe');if(selectedRun)$('repair-host').value=id;const component=design.components.find(c=>c.id===id);if(component&&isOlet(component)){$('run-pipe').value=component.parentPort.split(':')[0];$('tap-offset').value=component.tapOffsetMM;$('branch-yaw').value=component.branchYawDeg??0;$('branch-pitch').value=component.branchPitchDeg??0;$('olet-angle').value=component.branchDirection||(component.branchAngle===45?'inlet':'outlet');}continuationId=id;clearTimeout(liveTimer);liveSelection=null;selected=id;selectedEquipmentId=null;const c=design.components.find(c=>c.id===id);if(c){$('elbolet-profile').value=c.catalogElbolet?'catalog':'manual';for(const [field,key] of [['pad-length','padLengthMM'],['pad-thickness','padThicknessMM'],['pad-coverage','padCoverageDeg'],['pipe-x','pipeXMM'],['pipe-y','pipeYMM'],['pipe-z','pipeZMM'],['pipe-yaw','pipeYawDeg'],['pipe-pitch','pipePitchDeg'],['pipe-curve','pipeCurveDeg'],['pipe-curve-roll','pipeCurveRollDeg'],['outlet-end','outletEnd'],['branch-end','branchEnd'],['tee-entry','teeEntry'],['tee-run-nps','teeRunNps'],['inlet-end','inletEnd'],['valve-connection','valveConnection'],['kind','kind'],['tag','tag'],['nps','nps'],['rating','rating'],['outlet-rating','outletRating'],['length','lengthMM'],['radius','radiusMM'],['branch-length','branchLengthMM'],['roll','rollDeg'],['bend','bendAngle'],['reduction','reduction'],['valve-type','valveType']])$(field).value=(key==='kind'&&c.kind==='reducer'?'reducer-'+c.reduction:key==='kind'&&c.longRadius?'elbowLR':c[key])??(key==='padLengthMM'?250:key==='padThicknessMM'?6:key==='padCoverageDeg'?160:key.startsWith('pipe')?0:key==='inletEnd'?'auto':key==='valveConnection'?'flanged':key==='teeEntry'?'a':key==='teeRunNps'?c.nps:['outletEnd','branchEnd'].includes(key)?'welded':c.rating);$('out-nps').value=c.kind==='tee'?c.branchNps:c.outNps;if(c.kind==='gauge'){const node=result.nodes.find(n=>n.id===id);$('length').value=c.gaugeDiameterMM??Number((node.length-node.odMM*.85).toFixed(3));}status('Seleccionado '+c.tag+'. Los cambios se actualizan automáticamente.');}refresh();highlight();}
 const wrap=$('viewport'),scene=new THREE.Scene();scene.background=new THREE.Color('#edf3f7');
-const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));wrap.append(renderer.domElement);
+let renderer;
+try {
+ renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
+ renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+ wrap.append(renderer.domElement);
+} catch {
+ // Keep the editor and orthographic plan usable on devices without WebGL.
+}
+const canvas=renderer?.domElement||document.createElement('canvas');
 const camera=new THREE.OrthographicCamera(-1000,1000,700,-700,.1,1e7);camera.up.set(0,0,1);camera.position.set(3000,-3000,3000);
-const controls=new OrbitControls(camera,renderer.domElement);controls.mouseButtons={LEFT:THREE.MOUSE.ROTATE,MIDDLE:THREE.MOUSE.PAN,RIGHT:THREE.MOUSE.PAN};renderer.domElement.addEventListener('pointerdown',e=>{if(e.button===1)e.preventDefault();});controls.enableDamping=true;controls.dampingFactor=.08;controls.zoomSpeed=.7;controls.panSpeed=.7;controls.minZoom=.02;controls.maxZoom=80;
+const controls=new OrbitControls(camera,canvas);controls.mouseButtons={LEFT:THREE.MOUSE.ROTATE,MIDDLE:THREE.MOUSE.PAN,RIGHT:THREE.MOUSE.PAN};canvas.addEventListener('pointerdown',e=>{if(e.button===1)e.preventDefault();});controls.enableDamping=true;controls.dampingFactor=.08;controls.zoomSpeed=.7;controls.panSpeed=.7;controls.minZoom=.02;controls.maxZoom=80;
 scene.add(new THREE.HemisphereLight(0xffffff,0x6a8193,2.4));const sun=new THREE.DirectionalLight(0xffffff,2.5);sun.position.set(3,-4,6);scene.add(sun);
+const insertionMarker=new THREE.Mesh(new THREE.SphereGeometry(1,16,12),new THREE.MeshBasicMaterial({color:0x007eac,depthTest:false}));
+insertionMarker.visible=false;
+insertionMarker.renderOrder=10;
+scene.add(insertionMarker);
 const model=new THREE.Group(),portsGroup=new THREE.Group(),labelsGroup=new THREE.Group();scene.add(model,portsGroup,labelsGroup);
 const pipeModel=new THREE.Group(),equipmentModel=new THREE.Group();const repairsGroup=new THREE.Group(),annotationsGroup=new THREE.Group();const externalGroup=new THREE.Group();model.add(pipeModel,equipmentModel,repairsGroup,externalGroup);scene.add(annotationsGroup);
 const grid=new THREE.GridHelper(10000,50,0xc9d8e2,0xdfE8ee);grid.rotation.x=Math.PI/2;grid.position.z=-1;scene.add(grid);
@@ -313,7 +341,7 @@ function addNameplate(group,e){
  if(e.nameplate?.matrix){plate.matrixAutoUpdate=false;plate.matrix.fromArray(e.nameplate.matrix);}else{const box=new THREE.Box3().setFromObject(group),size=box.getSize(new THREE.Vector3()),center=box.getCenter(new THREE.Vector3()),width=Math.min(900,Math.max(250,size.x*.6));plate.scale.set(width/.9,width/.9,width/.9);plate.rotation.x=Math.PI/2;plate.position.set(center.x,box.min.y-12,center.z);}
 }
 function equipmentKey(e){return e.asset.data.object.uuid+'|'+e.tag+'|'+JSON.stringify(e.nameplate||null);}
-function selectEquipment(id){if(!id)return;selectedRepairId=null;selected=null;selectedEquipmentId=id;$('equipment').value=id;equipmentForm();highlight();status('Equipo '+(design.equipments||[]).find(e=>e.id===id).tag+' seleccionado. Puedes moverlo aquí o abrir Editar equipo.');}
+function selectEquipment(id){if(!id)return;clearOtherSelection();workspace.showPane('details');$('section-equipment').open=true;selected=null;selectedEquipmentId=id;$('equipment').value=id;equipmentForm();highlight();workspace.refresh();status('Equipo '+(design.equipments||[]).find(e=>e.id===id).tag+' seleccionado. Puedes moverlo aquí o abrir Editar equipo.');}
 function syncEquipmentModels(){
  for(const group of [...equipmentModel.children]){const e=(design.equipments||[]).find(e=>e.id===group.userData.equipmentId);if(!e||group.userData.assetKey!==equipmentKey(e)){equipmentModel.remove(group);clear(group);}}
  for(const e of design.equipments||[]){let group=equipmentModel.children.find(g=>g.userData.equipmentId===e.id);if(!group){group=new THREE.Group();group.add(loadAsset(e.asset));group.userData={equipmentId:e.id,assetKey:equipmentKey(e)};addNameplate(group,e);equipmentModel.add(group);}group.position.set(...e.position);group.rotation.z=e.rotationDeg*Math.PI/180;}
@@ -657,6 +685,7 @@ function colorPipeGroup(group,color){
  });
 }
 function renderModel(){
+ if(!renderer){workspace.draw();return;}
  const lineRoots=componentLineRoots();
  clear(pipeModel);clear(externalGroup);clear(repairsGroup);clear(annotationsGroup);clear(portsGroup);clear(labelsGroup);syncEquipmentModels();
  for(const n of result.nodes){const group=new THREE.Group();group.userData.id=n.id;pipeModel.add(group);const f={...n.flange,rating:n.rating};
@@ -713,7 +742,7 @@ function renderModel(){
  for(const p of result.freePorts){if(p.id!=='origin')label(p.label,add(p.position,mul(normal(p.axis),Math.max(80,totalSize*.035))));const r=Math.max(8,Math.min(40,totalSize*.012)),m=mesh(new THREE.SphereGeometry(r,20,16),new THREE.MeshStandardMaterial({color:p.id===activePort?0xf7a73b:0x20b99d,emissive:p.id===activePort?0x422200:0x003329}),portsGroup);m.position.copy(v(p.position));m.userData.portId=p.id;}
  labelsGroup.visible=labelsVisible;grid.scale.setScalar(Math.max(1,totalSize/6000));axes.scale.setScalar(Math.max(1,totalSize/2000));highlight();
 }
-function highlight(){model.traverse(o=>{if(o.isMesh&&o.material){const id=o.parent?.userData.id;/* Materiales compartidos se mantienen neutros; la selección usa un recuadro. */}});const old=scene.getObjectByName('selection-box');if(old){scene.remove(old);old.geometry.dispose();old.material.dispose();}if(selected||selectedEquipmentId||selectedRepairId){const group=selected?pipeModel.children.find(g=>g.userData.id===selected):selectedEquipmentId?equipmentModel.children.find(g=>g.userData.equipmentId===selectedEquipmentId):repairsGroup.children.find(g=>g.userData.repairId===selectedRepairId);if(group){const box=new THREE.BoxHelper(group,0x0c9b87);box.name='selection-box';scene.add(box);}}}
+function highlight(){workspace.draw();if(!renderer)return;model.traverse(o=>{if(o.isMesh&&o.material){const id=o.parent?.userData.id;/* Materiales compartidos se mantienen neutros; la selección usa un recuadro. */}});const old=scene.getObjectByName('selection-box');if(old){scene.remove(old);old.geometry.dispose();old.material.dispose();}if(selected||selectedEquipmentId||selectedRepairId){const group=selected?pipeModel.children.find(g=>g.userData.id===selected):selectedEquipmentId?equipmentModel.children.find(g=>g.userData.equipmentId===selectedEquipmentId):repairsGroup.children.find(g=>g.userData.repairId===selectedRepairId);if(group){const box=new THREE.BoxHelper(group,0x0c9b87);box.name='selection-box';scene.add(box);}}}
 function arrangeLabels(){
  if(!labelsVisible)return;
  camera.updateMatrixWorld();const size=renderer.getSize(new THREE.Vector2()),w=size.x,h=size.y,units=(camera.top-camera.bottom)/camera.zoom/h,font=capturing?22:13,occupied=[];
@@ -726,6 +755,7 @@ function arrangeLabels(){
  }
 }
 function fit(view='iso',aspectOverride=null){
+ if(!renderer){workspace.draw();return;}
  const box=new THREE.Box3().setFromObject(model);if(box.isEmpty())box.setFromCenterAndSize(new THREE.Vector3(),new THREE.Vector3(1200,1200,800));
  const center=box.getCenter(new THREE.Vector3()),size=box.getSize(new THREE.Vector3()),extent=Math.max(size.length(),500),aspect=aspectOverride||((wrap.clientWidth||800)/(wrap.clientHeight||650));
  let direction={iso:[1,-1,1],front:[0,-1,0],top:[0,0,1],side:[1,0,0]}[view];if(!direction)direction=camera.position.clone().sub(controls.target).normalize().toArray();
@@ -737,6 +767,7 @@ function fit(view='iso',aspectOverride=null){
  const h=Math.max(150,height,width/aspect)*1.38;camera.left=-h*aspect;camera.right=h*aspect;camera.top=h;camera.bottom=-h;camera.near=.1;camera.far=Math.max(1e6,extent*10);camera.zoom=1;camera.updateProjectionMatrix();controls.update();
 }
 function resize(){
+ if(!renderer||wrap.hidden){height();return;}
  const width=wrap.clientWidth||800,heightPx=wrap.clientHeight||650;
  renderer.setSize(width,heightPx,false);
  const halfWidth=(camera.top-camera.bottom)/2*width/heightPx;
@@ -745,8 +776,8 @@ function resize(){
  camera.updateProjectionMatrix();
  height();
 }
-new ResizeObserver(resize).observe(wrap);$('panel').addEventListener('toggle',()=>{setTimeout(resize,50);height();});
-const canvas=renderer.domElement;
+new ResizeObserver(resize).observe(wrap);
+new ResizeObserver(height).observe(document.body);
 const pickRay=new THREE.Raycaster(),pickPointer=new THREE.Vector2();
 let clickStart=null;
 canvas.addEventListener('pointerdown',event=>{
@@ -797,18 +828,25 @@ canvas.addEventListener('pointerup',event=>{
  if(hit.object.userData.weldComponentId){const id=hit.object.userData.weldComponentId;selectNode(id);$('weld-list').value=id;status('Cordón seleccionado. Puedes eliminarlo desde Soldaduras y división en segmentos.');return;}
  if(hit.object.userData.portId){continueFrom(hit.object.userData.portId);return;}
  let part=hit.object;
- while(part&&!part.userData.id&&!part.userData.equipmentId&&!part.userData.repairId)part=part.parent;
- if(part?.userData.repairId){$('section-repairs').open=true;$('repair-list').value=part.userData.repairId;$('repair-list').onchange();status('Reparación seleccionada. Sus cambios se actualizan automáticamente.');}
- else if(part?.userData.id)selectNode(part.userData.id);
- else if(part?.userData.equipmentId)selectEquipment(part.userData.equipmentId);
+ while(part&&!part.userData.id&&!part.userData.equipmentId&&!part.userData.repairId&&!part.userData.externalId)part=part.parent;
+ if(part?.userData.repairId)selectWorkspaceItem({id:part.userData.repairId,kind:'repairs'});
+ else if(part?.userData.id)selectWorkspaceItem({id:part.userData.id,kind:'components'});
+ else if(part?.userData.equipmentId)selectWorkspaceItem({id:part.userData.equipmentId,kind:'equipment'});
+ else if(part?.userData.externalId){
+  const id=part.userData.externalId;
+  const object=(design.externalObjects||[]).find(entry=>entry.id===id);
+  if(object)selectWorkspaceItem({id,kind:object.kind==='support'?'supports':'external'});
+ }
 });
 async function capture(){
+ if(!renderer)throw Error('La captura isométrica requiere WebGL.');
+ const insertionWasVisible=insertionMarker.visible;insertionMarker.visible=false;
  const old={position:camera.position.clone(),target:controls.target.clone(),up:camera.up.clone(),left:camera.left,right:camera.right,top:camera.top,bottom:camera.bottom,zoom:camera.zoom,near:camera.near,far:camera.far,bg:scene.background},size=renderer.getSize(new THREE.Vector2()),pixel=renderer.getPixelRatio(),box=scene.getObjectByName('selection-box');
  capturing=true;controls.enabled=false;
  try{
   portsGroup.visible=false;grid.visible=false;axes.visible=false;if(box)box.visible=false;scene.background=new THREE.Color(0xffffff);renderer.setPixelRatio(1);renderer.setSize(1600,900,false);fit('iso',1600/900);arrangeLabels();arrangeAnnotations(annotationsGroup,design,result,camera,renderer,true);renderer.render(scene,camera);return renderer.domElement.toDataURL('image/png');
  }finally{
-  scene.background=old.bg;portsGroup.visible=true;grid.visible=true;axes.visible=true;if(box)box.visible=true;renderer.setPixelRatio(pixel);renderer.setSize(size.x,size.y,false);camera.position.copy(old.position);controls.target.copy(old.target);camera.up.copy(old.up);for(const key of ['left','right','top','bottom','zoom','near','far'])camera[key]=old[key];camera.updateProjectionMatrix();controls.enabled=true;controls.update();capturing=false;arrangeLabels();arrangeAnnotations(annotationsGroup,design,result,camera,renderer);
+  insertionMarker.visible=insertionWasVisible;scene.background=old.bg;portsGroup.visible=true;grid.visible=true;axes.visible=true;if(box)box.visible=true;renderer.setPixelRatio(pixel);renderer.setSize(size.x,size.y,false);camera.position.copy(old.position);controls.target.copy(old.target);camera.up.copy(old.up);for(const key of ['left','right','top','bottom','zoom','near','far'])camera[key]=old[key];camera.updateProjectionMatrix();controls.enabled=true;controls.update();capturing=false;arrangeLabels();arrangeAnnotations(annotationsGroup,design,result,camera,renderer);
  }
 }
 function refreshDetailUI(){const weldId=$('weld-list').value,welds=design.components.filter(c=>c.weldTag);$('weld-list').replaceChildren(...welds.map(c=>new Option(c.weldTag+' · '+(design.components.find(a=>c.parentPort===a.id+':out')?.tag||'entrada')+' / '+c.tag,c.id)));if(welds.some(c=>c.id===weldId))$('weld-list').value=weldId;else if(welds.some(c=>c.id===selected))$('weld-list').value=selected;$('weld-remove').disabled=$('weld-hide').disabled=!welds.length;
@@ -824,7 +862,7 @@ function placeAnnotation(ray){
  const hits=ray.intersectObjects(model.children,true);if(!hits.length){status('Elige un punto sobre el piping o un equipo.',true);return;}const hit=hits[0];let object=hit.object;while(object&&!object.userData.id&&!object.userData.equipmentId&&!object.userData.componentId)object=object.parent;if(!object)return;
  const equipmentId=object.userData.equipmentId,hostId=equipmentId||object.userData.id||object.userData.componentId,hostType=equipmentId?'equipment':'component',coordinates=equipmentId?equipmentModel.children.find(g=>g.userData.equipmentId===equipmentId).worldToLocal(hit.point.clone()).toArray():componentCoordinates(result.nodes.find(n=>n.id===hostId),hit.point.toArray());
  const id='a'+uid().slice(0,24),annotation={id,hostType,hostId,coordinates,...annotationFields()};selectedAnnotationId=id;
- if(mutate(d=>{d.annotations||=[];d.annotations.push(annotation);})){marking=false;renderer.domElement.style.cursor='';$('annotation-place').textContent='Elegir punto para nueva marca';status('Marca '+annotation.number+' agregada. Se guardará con el proyecto.');}
+ if(mutate(d=>{d.annotations||=[];d.annotations.push(annotation);})){marking=false;canvas.style.cursor='';$('annotation-place').textContent='Elegir punto para nueva marca';status('Marca '+annotation.number+' agregada. Se guardará con el proyecto.');}
 }
 function updateRepair(){if(!selectedRepairId)return true;const id=selectedRepairId;return mutate(d=>{const index=(d.repairs||[]).findIndex(r=>r.id===id);if(index>=0)d.repairs[index]=repairForm(id);});}
 function updateAnnotation(){if(!selectedAnnotationId)return true;return mutate(d=>{const a=(d.annotations||[]).find(a=>a.id===selectedAnnotationId);if(a)Object.assign(a,annotationFields());});}
@@ -834,18 +872,18 @@ $('repair-list').onchange=()=>{selected=null;selectedEquipmentId=null;selectedRe
 $('repair-delete').onclick=()=>{mutate(d=>{d.repairs=d.repairs.filter(r=>r.id!==selectedRepairId);});};
 $('repair-host').onchange=()=>{const n=result.nodes.find(n=>n.id===$('repair-host').value);if(n&&!selectedRepairId){$('repair-start').value=0;$('repair-length').value=Math.min(200,n.length);}updateRepair();};
 for(const id of ['repair-type','repair-color','repair-tag','repair-start','repair-length','repair-thickness','repair-roll','repair-coverage','repair-comment']){$(id).addEventListener('input',()=>{clearTimeout(detailTimer);detailTimer=setTimeout(updateRepair,160);});$(id).addEventListener('change',()=>{clearTimeout(detailTimer);updateRepair();refreshDetailUI();});}
-$('annotation-place').onclick=()=>{setWeldMode(false);if(selectedAnnotationId){const n=Number($('annotation-number').value);if(Number.isFinite(n))$('annotation-number').value=n+1;}selectedAnnotationId=null;marking=!marking;renderer.domElement.style.cursor=marking?'crosshair':'';$('annotation-place').textContent=marking?'Cancelar elección de punto':'Elegir punto para nueva marca';refreshDetailUI();status(marking?'Haz clic sobre el punto del dibujo que quieres señalar.':'Marcado cancelado.');};
+$('annotation-place').onclick=()=>{setWeldMode(false);if(selectedAnnotationId){const n=Number($('annotation-number').value);if(Number.isFinite(n))$('annotation-number').value=n+1;}selectedAnnotationId=null;marking=!marking;canvas.style.cursor=marking?'crosshair':'';$('annotation-place').textContent=marking?'Cancelar elección de punto':'Elegir punto para nueva marca';refreshDetailUI();status(marking?'Haz clic sobre el punto del dibujo que quieres señalar.':'Marcado cancelado.');};
 $('annotation-list').onchange=()=>{selectedAnnotationId=$('annotation-list').value;const a=(design.annotations||[]).find(a=>a.id===selectedAnnotationId);if(!a)return;for(const [id,key] of [['annotation-number','number'],['annotation-text','text'],['annotation-style','style'],['annotation-color','color'],['annotation-x','offsetX'],['annotation-y','offsetY']])$(id).value=a[key];refreshDetailUI();};
 $('annotation-delete').onclick=()=>mutate(d=>{d.annotations=d.annotations.filter(a=>a.id!==selectedAnnotationId);});
 for(const id of ['annotation-number','annotation-text','annotation-style','annotation-color','annotation-x','annotation-y']){$(id).addEventListener('input',()=>{clearTimeout(detailTimer);detailTimer=setTimeout(updateAnnotation,160);});$(id).addEventListener('change',()=>{clearTimeout(detailTimer);updateAnnotation();});}
 function guard(fn){return async()=>{try{await fn();}catch(e){status(e.message,true);}};}
 let liveTimer=null,liveUndoTimer=null,liveSelection=null;
-function setWeldMode(on){weldMode=on;$('weld-mode').classList.toggle('active',on);$('weld-mode').textContent=on?'Cancelar elección de soldadura':'Elegir punto de soldadura en el dibujo';renderer.domElement.style.cursor=on?'crosshair':'';}
+function setWeldMode(on){weldMode=on;$('weld-mode').classList.toggle('active',on);$('weld-mode').textContent=on?'Cancelar elección de soldadura':'Elegir punto de soldadura en el dibujo';canvas.style.cursor=on?'crosshair':'';}
 function deleteWeld(join){try{if(!updateSelected())return;const output=removeWeld(design,$('weld-list').value,catalog,join);setWeldMode(false);selected=null;setDesign(output.design);selectNode(output.id);status('Cordón '+output.weldTag+' eliminado. '+(join?'Los tramos quedaron unidos.':'Se conservan los segmentos y sus formas.'));}catch(error){status(error.message,true);}}
 $('weld-remove').onclick=()=>deleteWeld(true);$('weld-hide').onclick=()=>deleteWeld(false);
 $('weld-mode').onclick=()=>{if(!updateSelected())return;marking=false;$('annotation-place').textContent='Elegir punto para nueva marca';setWeldMode(!weldMode);status(weldMode?'Haz clic en el punto del tubo donde irá el cordón de soldadura.':'Selección de soldadura cancelada.');};
 function updateSelected(){
- clearTimeout(liveTimer);if(!selected)return true;const current=design.components.find(c=>c.id===selected);if(!current)return true;
+ clearTimeout(liveTimer);liveTimer=null;if(!selected)return true;const current=design.components.find(c=>c.id===selected);if(!current)return true;
  const edited=form();if(JSON.stringify(current)===JSON.stringify(edited))return true;
  try{const next=structuredClone(design);next.components[next.components.findIndex(c=>c.id===selected)]=edited;if(current.kind==='valve'&&edited.kind==='valve'&&(current.valveConnection||'flanged')!==(edited.valveConnection||'flanged'))adaptValveEdit(next,selected,catalog);next.components=sortComponents(next,catalog).components;setDesign(next,liveSelection!==selected);liveSelection=selected;clearTimeout(liveUndoTimer);liveUndoTimer=setTimeout(()=>{liveSelection=null;},800);status('Cambios actualizados en '+edited.tag+'.');return true;}catch(error){status(error.message,true);return false;}
 }
@@ -868,18 +906,16 @@ $('delete').onclick=()=>{
  defaults();renderModel();refresh();
  status('Se eliminó '+component.tag+(ids.size>1?' y su continuación.':'.')+' Puedes recuperarlo con Deshacer.');
 };
-$('clear').onclick=()=>{selected=null;defaults();refresh();highlight();};$('reduction').onchange=()=>{if(kindValue()==='reducer')$('kind').value='reducer-'+$('reduction').value;};$('valve-connection').onchange=conditional;$('outlet-end').onchange=conditional;$('tee-entry').onchange=()=>{conditional();height();};$('olet-angle').onchange=()=>{conditional();height();};$('run-pipe').onchange=()=>{const run=result.nodes.find(n=>n.id===$('run-pipe').value);if(run){$('tap-offset').max=run.length;if(!selected)$('tap-offset').value=run.length/2;}conditional();refreshContinuation();};$('kind').onchange=()=>{if(selected){applyReplacement($('kind').value);return;}if(['reducer-concentric','reducer-eccentric'].includes($('kind').value))$('reduction').value=$('kind').value==='reducer-eccentric'?'eccentric':'concentric';if(['psv','rv'].includes(kindValue())){$('valve-type').value=kindValue();$('kind').value='valve';}if(selected){conditional();updateSelected();}else defaults();};$('nps').onchange=()=>{if(selected){conditional();updateSelected();}else defaults();};$('elbolet-profile').onchange=conditional;$('out-nps').onchange=conditional;$('rating').onchange=conditional;$('valve-type').onchange=conditional;$('port').onchange=()=>continueFrom($('port').value);$('component-list').onchange=()=>selectNode($('component-list').value);
+$('clear').onclick=()=>{selected=null;clearOtherSelection();workspace.showPane('build');defaults();refresh();highlight();};$('reduction').onchange=()=>{if(kindValue()==='reducer')$('kind').value='reducer-'+$('reduction').value;};$('valve-connection').onchange=conditional;$('outlet-end').onchange=conditional;$('tee-entry').onchange=()=>{conditional();height();};$('olet-angle').onchange=()=>{conditional();height();};$('run-pipe').onchange=()=>{const run=result.nodes.find(n=>n.id===$('run-pipe').value);if(run){$('tap-offset').max=run.length;if(!selected)$('tap-offset').value=run.length/2;}conditional();refreshContinuation();};$('kind').onchange=()=>{if(selected){applyReplacement($('kind').value);return;}if(['reducer-concentric','reducer-eccentric'].includes($('kind').value))$('reduction').value=$('kind').value==='reducer-eccentric'?'eccentric':'concentric';if(['psv','rv'].includes(kindValue())){$('valve-type').value=kindValue();$('kind').value='valve';}if(selected){conditional();updateSelected();}else defaults();};$('nps').onchange=()=>{if(selected){conditional();updateSelected();}else defaults();};$('elbolet-profile').onchange=conditional;$('out-nps').onchange=conditional;$('rating').onchange=conditional;$('valve-type').onchange=conditional;$('port').onchange=()=>continueFrom($('port').value);$('component-list').onchange=()=>selectNode($('component-list').value);
 $('equipment').onchange=()=>selectEquipment($('equipment').value);$('equipment-edit').onclick=()=>{if(equipmentTimer){clearTimeout(equipmentTimer);equipmentTimer=null;$('equipment-apply').click();}const id=$('equipment').value;if(!id)return;notify('edit_equipment',{equipmentId:id,eventId:uid()});};
 $('equipment-apply').onclick=()=>mutate(d=>{const e=d.equipments.find(e=>e.id===$('equipment').value);e.position=['equipment-x','equipment-y','equipment-z'].map(id=>Number($(id).value));e.rotationDeg=Number($('equipment-rotation').value);});
 let equipmentTimer=null;for(const id of ['equipment-x','equipment-y','equipment-z','equipment-rotation'])$(id).addEventListener('input',()=>{clearTimeout(equipmentTimer);equipmentTimer=setTimeout(()=>{equipmentTimer=null;if(['equipment-x','equipment-y','equipment-z','equipment-rotation'].every(k=>$(k).value.trim()!==''))$('equipment-apply').click();},180);});
 $('equipment-remove').onclick=()=>mutate(d=>{const id=$('equipment').value;if(d.components.some(c=>c.parentPort.startsWith('eq-'+id+'/')))throw Error('Desacopla o elimina primero las líneas conectadas al equipo.');d.equipments=d.equipments.filter(e=>e.id!==id);removeDetails(d,new Set(),new Set([id]));});
 $('attach').onclick=()=>{if(!selected||!activePort)return;const target=activePort,id=selected;if(mutate(d=>{const c=d.components.find(c=>c.id===id);c.parentPort=target;d.components=sortComponents(d,catalog).components;}))status('Línea acoplada al extremo seleccionado, incluyendo su continuación.');};
 $('title').onchange=()=>mutate(d=>{d.title=$('title').value.trim()||'Línea de piping';});$('direction').onchange=()=>mutate(d=>{d.direction=$('direction').value;});
-$('undo').onclick=()=>{clearTimeout(liveTimer);liveSelection=null;if(!undo.length)return;redo.push(structuredClone(design));const d=undo.pop();selected=null;setDesign(d,false);defaults();};$('redo').onclick=()=>{clearTimeout(liveTimer);liveSelection=null;if(!redo.length)return;undo.push(structuredClone(design));const d=redo.pop();selected=null;setDesign(d,false);defaults();};
+$('undo').onclick=()=>{clearTimeout(liveTimer);liveSelection=null;if(!undo.length)return;redo.push(structuredClone(design));const d=undo.pop();selected=null;clearOtherSelection();setDesign(d,false);defaults();};$('redo').onclick=()=>{clearTimeout(liveTimer);liveSelection=null;if(!redo.length)return;undo.push(structuredClone(design));const d=redo.pop();selected=null;clearOtherSelection();setDesign(d,false);defaults();};
 $('line-color-apply').onclick=()=>setLineColor($('line-color').value);
 $('line-color-reset').onclick=()=>setLineColor(null);
-$('panel-undo').onclick=()=>$('undo').click();
-$('panel-redo').onclick=()=>$('redo').click();
 function flushProject(){
  if(detailTimer){clearTimeout(detailTimer);detailTimer=null;if(updateRepair()===false||updateAnnotation()===false)throw Error('Corrige los datos de la reparación o marca antes de guardar.');}
  if(updateSelected()===false)throw Error('Corrige los valores del componente antes de guardar.');
@@ -961,17 +997,119 @@ $('save').onclick=guard(()=>{if(detailTimer){clearTimeout(detailTimer);detailTim
 });$('load').onclick=()=>$('file').click();$('file').onchange=guard(async()=>{const f=$('file').files[0];if(!f)return;if(f.size>32e6)throw Error('El JSON supera 32 MB.');setDesign(JSON.parse(await f.text()),true,true);selected=null;defaults();refresh();status('Proyecto abierto: '+(design.equipments||[]).length+' equipos y '+design.components.length+' componentes. Puedes continuar editando.');backupInfo();$('file').value='';});
 $('example').onclick=guard(async()=>{if((design.components.length||(design.equipments||[]).length||(design.externalObjects||[]).length)&&!confirm('¿Abrir el ejemplo? Podrás recuperar el diseño actual con Deshacer.'))return;selected=null;setDesign(await fetch('./ejemplo.json').then(r=>r.json()));activePort=result.freePorts.at(-1)?.id||'';defaults();refresh();fit('iso');status('Ejemplo cargado. Selecciona un elemento para editarlo o continúa desde un extremo.');});
 $('new').onclick=()=>{if((design.components.length||(design.equipments||[]).length)&&!confirm('¿Comenzar una línea nueva? Descarga antes el JSON si deseas conservar la actual.'))return;selected=null;activePort='origin';setDesign(blankDesign('p'+uid()),true,true);defaults();refresh();};
-for(const b of document.querySelectorAll('[data-view]'))b.onclick=()=>fit(b.dataset.view==='fit'?'current':b.dataset.view);
-$('labels').onclick=()=>{labelsVisible=!labelsVisible;labelsGroup.visible=labelsVisible;$('labels').textContent=labelsVisible?'Ocultar TAG':'Mostrar TAG';};
+for(const b of document.querySelectorAll('[data-view]'))b.onclick=()=>fit('current');
+$('model-angle').onchange=()=>fit($('model-angle').value);
+for(const id of ['new','example','project-open','load','save','png','pdf']){
+ $(id).addEventListener('click',()=>{const menu=$(id).closest('details');if(menu)menu.open=false;});
+}
+$('labels').onclick=()=>{labelsVisible=!labelsVisible;labelsGroup.visible=labelsVisible;$('labels').textContent=labelsVisible?'Ocultar TAG':'Mostrar TAG';workspace.draw();};
 $('png').onclick=guard(async()=>{const data=await capture();const a=document.createElement('a');a.href=data;a.download=filename()+'.png';a.click();});
 $('pdf').onclick=guard(async()=>{if(!design.components.length&&!(design.equipments||[]).length&&!(design.externalObjects||[]).length)throw Error('Agrega un componente, equipo o elemento externo antes de exportar.');status('Preparando isométrico y materiales…');notify('export_pdf',{image:await capture()});status('Captura lista. Descarga el PDF debajo del editor.');});
-window.addEventListener('message',e=>{if(e.data.type!=='streamlit:render')return;serverArgs=e.data.args||{};for(const id of ['png','pdf','project-save'])$(id).style.display=serverArgs.owner_exports?'':'none';$('project-open').style.display='none';const initialize=!loaded||loadToken!==serverArgs.load_token;loadToken=serverArgs.load_token;loaded=true;
+window.addEventListener('message',e=>{if(e.data.type!=='streamlit:render')return;const ownerBefore=serverArgs.owner_exports;serverArgs=e.data.args||{};$('project-save').hidden=!serverArgs.owner_exports;if(ownerBefore!==serverArgs.owner_exports)backupInfo();$('export-menu').hidden=!serverArgs.owner_exports||!renderer;$('project-open').hidden=true;const initialize=!loaded||loadToken!==serverArgs.load_token;loadToken=serverArgs.load_token;loaded=true;
  try{if(serverArgs.project_ack&&serverArgs.project_ack.eventId!==lastProjectAck){const ack=serverArgs.project_ack;lastProjectAck=ack.eventId;if(ack.ok&&pendingCloud?.eventId===ack.eventId){const dirty=pendingCloud&&JSON.stringify(design)!==pendingCloud.snapshot;if(!dirty)lastBackupAt=new Date().toLocaleString('es-CL');$('project-status').textContent=(ack.overwrite?'Archivo actualizado en R2: ':'Copia guardada en R2: ')+ack.project.name+(dirty?'. Hay cambios posteriores pendientes.':'.');$('backup-info').textContent=$('project-status').textContent;}else if(!ack.ok)$('project-status').textContent='No se pudo confirmar el guardado: '+ack.error;pendingCloud=null;syncCloudButtons();}if(initialize){selectedExternalId=null;externalFormObject=null;if($('project-dialog').open)$('project-dialog').close();pendingCloud=null;let initial=serverArgs.initial_data||blankDesign();if(!serverArgs.imported&&!serverArgs.owner_exports){try{const saved=JSON.parse(localStorage.getItem(STORAGE));if(saved?.version===1&&(!initial.components.length||saved.updatedAt>initial.updatedAt))initial=saved;}catch{}}
  validateDesign(initial,catalog);for(const e of initial.equipments||[])validateAsset(e.asset);design=structuredClone(initial);result=compute(design,catalog);activePort=result.freePorts.at(-1)?.id||'';selected=null;renderModel();fit('iso');refresh();$('nps').value=2;defaults();notify();status(serverArgs.owner_exports?'Diseño listo. Guarda una copia en R2 o descarga el JSON.':'Diseño listo. Descarga el JSON para conservar una copia.');}
  if(serverArgs.equipment_import&&serverArgs.equipment_import_token!==design.equipmentImportToken){const token=serverArgs.equipment_import_token,e=serverArgs.equipment_import;const ok=mutate(d=>{d.equipments ||= [];const i=d.equipments.findIndex(old=>old.id===e.id);if(i>=0)d.equipments[i]={...e,position:d.equipments[i].position,rotationDeg:d.equipments[i].rotationDeg};else d.equipments.push(e);d.equipmentImportToken=token;});if(ok){notify('equipment_applied',{equipmentApplied:token});status('Equipo incorporado. Elige una boquilla para continuar el piping.');}else notify('equipment_error',{equipmentApplied:token});}
  else if(serverArgs.equipment_import_token&&serverArgs.equipment_import_token===design.equipmentImportToken)notify('equipment_applied',{equipmentApplied:design.equipmentImportToken});
  }catch(err){status(err.message,true);}
 });
-function animate(){requestAnimationFrame(animate);controls.update();arrangeLabels();arrangeAnnotations(annotationsGroup,design,result,camera,renderer,capturing);renderer.render(scene,camera);}animate();renderModel();fit('iso');refresh();$('nps').value=2;defaults();send('streamlit:componentReady',{apiVersion:1});height();
+function clearOtherSelection(){
+ selectedExternalId=null;
+ selectedEquipmentId=null;
+ selectedRepairId=null;
+ selectedAnnotationId=null;
+ weldSelection=null;
+}
+function workspaceState(){
+ const node=result.nodes.find(part=>part.id===selected);
+ const external=(design.externalObjects||[]).find(object=>object.id===selectedExternalId);
+ const equipment=(design.equipments||[]).find(object=>object.id===selectedEquipmentId);
+ const repair=(design.repairs||[]).find(object=>object.id===selectedRepairId);
+ const annotation=(design.annotations||[]).find(object=>object.id===selectedAnnotationId);
+ let selection;
+ if(external)selection={id:external.id,tag:external.tag,kind:external.kind==='support'?'supports':'external',position:external.position};
+ else if(equipment)selection={id:equipment.id,tag:equipment.tag,kind:'equipment',position:equipment.position};
+ else if(repair)selection={id:repair.id,tag:repair.tag,kind:'repairs'};
+ else if(annotation)selection={id:annotation.id,tag:annotation.number,kind:'annotations'};
+ else if(node)selection=weldSelection===node.id && node.weldTag
+  ? {id:node.id,tag:node.weldTag,kind:'welds',position:node.start}
+  : {id:node.id,tag:node.tag,kind:'components'};
+ return {layout:result,design,node,selection,labels:labelsVisible};
+}
+function selectWorkspaceItem({id,kind}){
+ if(kind==='ports'){continueFrom(id);return;}
+ if(liveTimer&&!updateSelected())return;
+ if(kind==='components'||kind==='welds'){
+  selectNode(id);
+  if(kind==='welds'){
+   weldSelection=id;
+   $('weld-list').value=id;
+   $('section-welds').open=true;
+   workspace.showPane('point');
+  }else if(result.nodes.find(node=>node.id===id)?.kind!=='pipe' || !workspace.pointOpen()){
+   workspace.showPane('build');
+  }
+ }else{
+  selected=null;
+  clearOtherSelection();
+  workspace.showPane('details');
+  if(kind==='equipment')selectEquipment(id);
+  else if(kind==='supports'||kind==='external'){
+   selectedExternalId=id;
+   $('section-external').open=true;
+   renderModel();
+  }else if(kind==='repairs'){
+   $('section-repairs').open=true;
+   $('repair-list').value=id;
+   $('repair-list').onchange();
+  }else if(kind==='annotations'){
+   $('section-annotations').open=true;
+   $('annotation-list').value=id;
+   $('annotation-list').onchange();
+  }
+ }
+ refresh();
+ highlight();
+}
+function applyPoint(locate){
+ if(liveTimer&&!updateSelected())return;
+ const {node,kind,offset}=locate(), id='p'+uid();
+ const output=insertPoint(design,result,node,kind,offset,catalog,id);
+ liveSelection=null;
+ if(kind!=='reference')selected=null;
+ setDesign(output.design);
+ if(kind==='bend'){
+  selectNode(output.newId);
+  workspace.showPane('build');
+  $('section-properties').open=true;
+  $('section-pipe-shape-row').open=true;
+  $('pipe-yaw').focus();
+  status('Punto de quiebre listo. Ajusta el giro o la inclinación del tramo de salida.');
+ }else if(kind==='weld'){
+  selectWorkspaceItem({id:output.newId,kind:'welds'});
+  status('Cordón '+output.weldTag+' insertado. Puedes deshacer el cambio.');
+ }else{
+  status('Referencia '+output.number+' agregada. Puedes editarla en Marcas y comentarios.');
+ }
+}
+const workspace=setupWorkspace({
+ catalog,webgl:Boolean(renderer),state:workspaceState,select:selectWorkspaceItem,insert:applyPoint,
+ preview(point,diameter){
+  insertionMarker.visible=Boolean(point);
+  if(point){
+   insertionMarker.position.fromArray(point);
+   insertionMarker.scale.setScalar(Math.max(diameter*.18,12));
+  }
+ },
+});
+function animate(){
+ requestAnimationFrame(animate);
+ if(wrap.hidden)return;
+ controls.update();
+ arrangeLabels();
+ arrangeAnnotations(annotationsGroup,design,result,camera,renderer,capturing);
+ renderer.render(scene,camera);
+}
+if(renderer)animate();
+renderModel();fit('iso');refresh();$('nps').value=2;defaults();send('streamlit:componentReady',{apiVersion:1});height();
 // Inspección de geometría sin datos privados para pruebas y soporte.
 window.pipingEditor={getDesign:()=>structuredClone(design),getResult:()=>result,load:d=>setDesign(d),capture,scene,camera,model,renderer};
