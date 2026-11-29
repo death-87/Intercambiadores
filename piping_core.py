@@ -64,8 +64,8 @@ def conexion_piping(c,extremo,parent_kind=None):
 
 
 def validar_elementos_externos(objetos):
-    if not isinstance(objetos, list) or len(objetos) > 30:
-        raise ValueError("Se admiten hasta 30 elementos externos.")
+    if not isinstance(objetos, list) or len(objetos) > 100:
+        raise ValueError("Se admiten hasta 100 elementos externos.")
     ids = set()
     for objeto in objetos:
         if not isinstance(objeto, dict):
