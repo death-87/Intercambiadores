@@ -817,7 +817,7 @@ function renderModel(){
  }
  const details={...design};
  for(const key of ['repairs','annotations'])details[key]=(design[key]||[]).map(item=>item.elementColor?{...item,color:item.elementColor}:item);
- drawRepairs(repairsGroup,details,result,repairMat,nutMat);createAnnotations(annotationsGroup,details);
+ drawRepairs(repairsGroup,details,result,repairMat,weldMaterial);createAnnotations(annotationsGroup,details);
  const box=new THREE.Box3().setFromObject(model);totalSize=box.isEmpty()?1500:Math.max(box.getSize(new THREE.Vector3()).length(),500);grid.position.z=box.isEmpty()?-1:box.min.z-40;
  for(const repair of design.repairs||[]){const node=result.nodes.find(n=>n.id===repair.hostId),frame=pipeFrame(node,repair.startMM+repair.lengthMM/2),point=add(frame.point,mul(normal(frame.axis,repair.rollDeg),node.odMM/2+repair.thicknessMM+totalSize*.025));label(repair.tag,point);}
  for(const group of externalGroup.children){const object=design.externalObjects.find(item=>item.id===group.userData.externalId),bounds=new THREE.Box3().setFromObject(group),center=bounds.getCenter(new THREE.Vector3());label(object.tag,[center.x,center.y,bounds.max.z+totalSize*.025]);}
@@ -996,9 +996,19 @@ function refreshDetailUI(){const weldId=$('weld-list').value,welds=design.compon
  if(!(design.repairs||[]).some(r=>r.id===selectedRepairId))selectedRepairId=null;if(!(design.annotations||[]).some(a=>a.id===selectedAnnotationId))selectedAnnotationId=null;
  $('repair-list').replaceChildren(...(design.repairs||[]).map(r=>new Option(r.tag+' · '+REPAIRS[r.type],r.id)));$('repair-list').value=selectedRepairId||'';
  $('annotation-list').replaceChildren(...(design.annotations||[]).map(a=>new Option(a.number+' · '+a.text.slice(0,55),a.id)));$('annotation-list').value=selectedAnnotationId||'';
- $('repair-delete').disabled=!selectedRepairId;$('annotation-delete').disabled=!selectedAnnotationId;$('repair-add').disabled=!$('repair-host').value;$('repair-coverage').disabled=$('repair-type').value==='type_b';
+ $('repair-delete').disabled=!selectedRepairId;$('annotation-delete').disabled=!selectedAnnotationId;$('repair-add').disabled=!$('repair-host').value;const wrap=$('repair-type').value==='wrap';
+ $('repair-coverage').disabled=$('repair-type').value!=='patch';
+ $('repair-roll').disabled=wrap;
+ $('wrap-reference-fields').hidden=!wrap;
+ $('repair-start-label').textContent=wrap?'Distancia desde el extremo elegido (mm)':'Inicio desde entrada (mm)';
 }
-function repairForm(id){return {id,hostId:$('repair-host').value,type:$('repair-type').value,tag:$('repair-tag').value.trim()||'REP'+String((design.repairs||[]).length+1).padStart(2,'0'),comment:$('repair-comment').value,startMM:Number($('repair-start').value),lengthMM:Number($('repair-length').value),thicknessMM:Number($('repair-thickness').value),coverageDeg:Number($('repair-coverage').value),rollDeg:Number($('repair-roll').value),color:$('repair-color').value};}
+function repairForm(id){
+ const type=$('repair-type').value,hostId=$('repair-host').value;
+ const reference=type==='wrap'?$('wrap-reference').value:'start';
+ const lengthMM=Number($('repair-length').value),offset=Number($('repair-start').value);
+ const host=result.nodes.find(node=>node.id===hostId);
+ const startMM=reference==='end'&&host?host.length-offset-lengthMM:offset;
+ return {reference,id,hostId:$('repair-host').value,type:$('repair-type').value,tag:$('repair-tag').value.trim()||'REP'+String((design.repairs||[]).length+1).padStart(2,'0'),comment:$('repair-comment').value,startMM,lengthMM,thicknessMM:Number($('repair-thickness').value),coverageDeg:Number($('repair-coverage').value),rollDeg:Number($('repair-roll').value),color:$('repair-color').value};}
 function annotationFields(){return {number:$('annotation-number').value,text:$('annotation-text').value,color:$('annotation-color').value,style:$('annotation-style').value,offsetX:Number($('annotation-x').value),offsetY:Number($('annotation-y').value)};}
 function placeAnnotation(ray){
  const hits=ray.intersectObjects(model.children,true);if(!hits.length){status('Elige un punto sobre el piping o un equipo.',true);return;}const hit=hits[0];let object=hit.object;while(object&&!object.userData.id&&!object.userData.equipmentId&&!object.userData.componentId)object=object.parent;if(!object)return;
@@ -1008,11 +1018,23 @@ function placeAnnotation(ray){
 }
 function updateRepair(){if(!selectedRepairId)return true;const id=selectedRepairId;return mutate(d=>{const index=(d.repairs||[]).findIndex(r=>r.id===id);if(index>=0)d.repairs[index]=repairForm(id);});}
 function updateAnnotation(){if(!selectedAnnotationId)return true;return mutate(d=>{const a=(d.annotations||[]).find(a=>a.id===selectedAnnotationId);if(a)Object.assign(a,annotationFields());});}
-$('repair-new').onclick=()=>{selectedRepairId=null;$('repair-color').value=DEFAULT_REPAIR_COLOR;$('repair-tag').value='REP'+String((design.repairs||[]).length+1).padStart(2,'0');$('repair-comment').value='';const host=result.nodes.find(n=>n.id===$('repair-host').value);$('repair-start').value=0;if(host)$('repair-length').value=Math.min(200,host.length);refreshDetailUI();};
+$('repair-new').onclick=()=>{selectedRepairId=null;$('wrap-reference').value='start';$('repair-color').value=DEFAULT_REPAIR_COLOR;$('repair-tag').value='REP'+String((design.repairs||[]).length+1).padStart(2,'0');$('repair-comment').value='';const host=result.nodes.find(n=>n.id===$('repair-host').value);$('repair-start').value=0;if(host)$('repair-length').value=Math.min(200,host.length);refreshDetailUI();};
 $('repair-add').onclick=()=>{selected=null;selectedEquipmentId=null;const id='r'+uid().slice(0,24);selectedRepairId=id;mutate(d=>{d.repairs||=[];d.repairs.push(repairForm(id));});};
-$('repair-list').onchange=()=>{selected=null;selectedEquipmentId=null;selectedRepairId=$('repair-list').value;const r=(design.repairs||[]).find(r=>r.id===selectedRepairId);if(!r)return;for(const [id,key] of [['repair-host','hostId'],['repair-type','type'],['repair-tag','tag'],['repair-start','startMM'],['repair-length','lengthMM'],['repair-thickness','thicknessMM'],['repair-roll','rollDeg'],['repair-coverage','coverageDeg'],['repair-comment','comment']])$(id).value=r[key];$('repair-color').value=r.color||DEFAULT_REPAIR_COLOR;refresh();highlight();};
+$('repair-list').onchange=()=>{selected=null;selectedEquipmentId=null;selectedRepairId=$('repair-list').value;const r=(design.repairs||[]).find(r=>r.id===selectedRepairId);if(!r)return;for(const [id,key] of [['repair-host','hostId'],['repair-type','type'],['repair-tag','tag'],['repair-start','startMM'],['repair-length','lengthMM'],['repair-thickness','thicknessMM'],['repair-roll','rollDeg'],['repair-coverage','coverageDeg'],['repair-comment','comment']])$(id).value=r[key];$('wrap-reference').value=r.type==='wrap'&&r.reference==='end'?'end':'start';
+ if($('wrap-reference').value==='end'){const host=result.nodes.find(node=>node.id===r.hostId);$('repair-start').value=Math.max(0,host.length-r.startMM-r.lengthMM);}
+ $('repair-color').value=r.color||DEFAULT_REPAIR_COLOR;refresh();highlight();};
 $('repair-delete').onclick=()=>{mutate(d=>{d.repairs=d.repairs.filter(r=>r.id!==selectedRepairId);});};
 $('repair-host').onchange=()=>{const n=result.nodes.find(n=>n.id===$('repair-host').value);if(n&&!selectedRepairId){$('repair-start').value=0;$('repair-length').value=Math.min(200,n.length);}updateRepair();};
+$('wrap-full').onclick=()=>{const pipe=result.nodes.find(n=>n.id===$('repair-host').value);if(!pipe)return;$('repair-start').value=0;$('repair-length').value=pipe.length;updateRepair();};
+$('wrap-reference').onchange=()=>{
+ const repair=(design.repairs||[]).find(r=>r.id===selectedRepairId);
+ const host=result.nodes.find(n=>n.id===$('repair-host').value);
+ if(repair&&host)$('repair-start').value=$('wrap-reference').value==='end'?Math.max(0,host.length-repair.startMM-repair.lengthMM):repair.startMM;
+ updateRepair();refreshDetailUI();
+};
+$('repair-type').addEventListener('change',()=>{
+ if($('repair-type').value==='wrap' && $('repair-color').value===DEFAULT_REPAIR_COLOR)$('repair-color').value='#273342';
+});
 for(const id of ['repair-type','repair-color','repair-tag','repair-start','repair-length','repair-thickness','repair-roll','repair-coverage','repair-comment']){$(id).addEventListener('input',()=>{clearTimeout(detailTimer);detailTimer=setTimeout(updateRepair,160);});$(id).addEventListener('change',()=>{clearTimeout(detailTimer);updateRepair();refreshDetailUI();});}
 $('annotation-place').onclick=()=>{setWeldMode(false);if(selectedAnnotationId){const n=Number($('annotation-number').value);if(Number.isFinite(n))$('annotation-number').value=n+1;}selectedAnnotationId=null;marking=!marking;canvas.style.cursor=marking?'crosshair':'';$('annotation-place').textContent=marking?'Cancelar elección de punto':'Elegir punto para nueva marca';refreshDetailUI();status(marking?'Haz clic sobre el punto del dibujo que quieres señalar.':'Marcado cancelado.');};
 $('annotation-list').onchange=()=>{selectedAnnotationId=$('annotation-list').value;const a=(design.annotations||[]).find(a=>a.id===selectedAnnotationId);if(!a)return;for(const [id,key] of [['annotation-number','number'],['annotation-text','text'],['annotation-style','style'],['annotation-color','color'],['annotation-x','offsetX'],['annotation-y','offsetY']])$(id).value=a[key];refreshDetailUI();};
