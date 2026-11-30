@@ -1125,12 +1125,52 @@ $('external-select').onchange=()=>{
  refreshExternalUI();
  renderModel();
 };
+const standardSupportSize={a:200,b:400,height:100};
+const distributeSupports=document.createElement('button');
+distributeSupports.type='button';
+distributeSupports.textContent='Normalizar y distribuir todos los soportes';
+$('external-add').after(distributeSupports);
+distributeSupports.onclick=guard(()=>{
+ const supports=(design.externalObjects||[]).filter(object=>object.kind==='support');
+ if(!supports.length)throw Error('Agrega al menos un soporte.');
+ const nodes=new Map(result.nodes.map(node=>[node.id,node]));
+ const parentId=node=>node.parentPort?.split(':',1)[0];
+ const parents=new Set(result.nodes.map(parentId));
+ const ends=result.nodes.filter(node=>!parents.has(node.id));
+ let end=nodes.get(selected);
+ if(end){
+  while(parents.has(end.id)){
+   const children=result.nodes.filter(node=>parentId(node)===end.id);
+   if(children.length!==1)throw Error('Selecciona un tramo al final del ramal que quieres cubrir.');
+   end=children[0];
+  }
+ }else if(ends.length===1)end=ends[0];
+ if(!end)throw Error('Selecciona un tramo de la línea que quieres cubrir.');
+ const route=[];
+ for(let node=end;node;node=nodes.get(parentId(node)))route.push(node);
+ route.reverse();
+ const pipes=route.filter(node=>node.kind==='pipe'&&node.length>0);
+ const length=pipes.reduce((total,node)=>total+node.length,0);
+ if(!length)throw Error('El recorrido elegido necesita al menos un tramo de tubería.');
+ const ordered=[...supports].sort((a,b)=>a.tag.localeCompare(b.tag,'es',{numeric:true,sensitivity:'base'}));
+ const updated=new Map();
+ let index=0,offset=0;
+ for(const [i,support] of ordered.entries()){
+  const station=length*(i+.5)/ordered.length;
+  while(station>offset+pipes[index].length){offset+=pipes[index].length;index++;}
+  const object={...support,...standardSupportSize};
+  Object.assign(object,seatedSupport(object,pipes[index],station-offset));
+  updated.set(object.id,object);
+ }
+ if(mutate(next=>{next.externalObjects=next.externalObjects.map(object=>updated.get(object.id)||object);}))
+  status(ordered.length+' soportes normalizados y distribuidos por TAG.');
+});
 $('external-add').onclick=guard(()=>{
  const kind=$('external-kind').value,support=kind==='support';
  const id='ext'+uid(),sequence=(design.externalObjects||[]).length+1;
  const pipe=result.nodes.find(node=>node.id===selected&&node.kind==='pipe');
  const object={id,kind,tag:(support?'SOP-':'EST-')+sequence,
-  a:support?200:6000,b:support?400:850,height:support?100:5000,
+  ...(support?standardSupportSize:{a:6000,b:850,height:5000}),
   position:[0,support?0:4500,0],rotation:[0,0,0]};
  if(support&&pipe){
   try{Object.assign(object,seatedSupport(object,pipe,pipe.length/2));}
