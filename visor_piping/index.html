@@ -10,7 +10,7 @@
    <button id="project-open" type="button" hidden>Mis proyectos</button><button id="load" type="button">Importar respaldo JSON</button>
    <button id="save" type="button">Descargar respaldo JSON</button>
   </div></details>
-  <details class="file-menu" id="export-menu" hidden><summary>Exportar</summary><div><button id="png" type="button">Imagen PNG</button><label for="pdf-layout">Detalle del PDF</label><select id="pdf-layout"><option value="overview">Vista general</option><option value="2x1">General + 2 detalles (vista interrumpida)</option><option value="2x2">General + 4 partes</option></select><button id="pdf" type="button">Isométrico PDF</button><p id="pdf-status" role="status" hidden></p></div></details>
+  <details class="file-menu" id="export-menu" hidden><summary>Exportar</summary><div><button id="png" type="button">Imagen PNG</button><label for="pdf-layout">Detalle del PDF</label><select id="pdf-layout"><option value="overview">Vista general</option><option value="2x1">General + 2 detalles (vista interrumpida)</option><option value="2x2">General + 4 partes</option></select><button id="pdf" type="button">Descargar isométrico PDF</button><p id="pdf-status" role="status" hidden></p><a id="pdf-download" hidden>Volver a descargar PDF</a></div></details>
   <input id="file" type="file" accept=".json,application/json">
  </div>
 </header>
@@ -161,4 +161,4 @@
 </div>
 <div class="status" id="status" role="status">Edita el diseño o abre un respaldo JSON.</div>
 <dialog id="project-dialog" style="border:1px solid #ccdbe5;border-radius:12px;max-width:540px;width:90%;padding:22px"><h3>Guardar diseño</h3><label for="project-name">Nombre del proyecto</label><input id="project-name" maxlength="120" placeholder="Equipo piping"><div class="buttons"><button class="primary" id="project-save-local" hidden>Guardar en este navegador</button><button id="project-save-cloud">Guardar como copia</button><button class="primary" id="project-overwrite" hidden>Sobrescribir archivo</button></div><p class="note" id="project-location">Abre un diseño de la nube desde Mis diseños para actualizarlo.</p><label for="project-list">Proyectos de este navegador</label><select id="project-list" size="5"></select><div class="buttons"><button id="project-load-local" hidden>Abrir seleccionado</button><button id="project-close">Cerrar</button></div><p id="project-status" role="status"></p></dialog>
-<script type="module" src="editor.mjs?v=2"></script></body></html>
+<script type="module" src="editor.mjs?v=3"></script></body></html>

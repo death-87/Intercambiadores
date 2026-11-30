@@ -1347,6 +1347,8 @@ $('pdf').onclick = async () => {
   return;
  }
  $('pdf').disabled = true;
+ $('pdf-download').hidden = true;
+ $('pdf-download').removeAttribute('href');
  pdfStatus('Preparando el PDF…');
  try {
   const image = await capture();
@@ -1365,7 +1367,16 @@ $('pdf').onclick = async () => {
 };
 window.addEventListener('message',e=>{if(e.data.type!=='streamlit:render')return;const ownerBefore=serverArgs.owner_exports;serverArgs=e.data.args||{};$('project-save').hidden=!serverArgs.owner_exports;if(ownerBefore!==serverArgs.owner_exports)backupInfo();$('export-menu').hidden=!serverArgs.owner_exports||!renderer;$('project-open').hidden=true;const pdfAck = serverArgs.pdf_ack;
  if (pendingPdfExport && pdfAck?.id === pendingPdfExport) {
-  finishPdfExport(pdfAck.ok ? 'PDF listo. Descárgalo justo debajo del editor.' : pdfAck.error, !pdfAck.ok);
+  if (pdfAck.ok && pdfAck.url) {
+   const link = $('pdf-download');
+   link.href = pdfAck.url;
+   link.download = pdfAck.filename;
+   link.hidden = false;
+   finishPdfExport('PDF listo. Si el navegador no inicia la descarga, usa Volver a descargar PDF.');
+   link.click();
+  } else {
+   finishPdfExport(pdfAck.error || 'No se pudo abrir la descarga del PDF.', true);
+  }
  }
  const initialize=!loaded||loadToken!==serverArgs.load_token;loadToken=serverArgs.load_token;loaded=true;
  try{if(serverArgs.project_ack&&serverArgs.project_ack.eventId!==lastProjectAck){const ack=serverArgs.project_ack;lastProjectAck=ack.eventId;if(ack.ok&&pendingCloud?.eventId===ack.eventId){const dirty=pendingCloud&&JSON.stringify(design)!==pendingCloud.snapshot;if(!dirty)lastBackupAt=new Date().toLocaleString('es-CL');$('project-status').textContent=(ack.overwrite?'Archivo actualizado en R2: ':'Copia guardada en R2: ')+ack.project.name+(dirty?'. Hay cambios posteriores pendientes.':'.');$('backup-info').textContent=$('project-status').textContent;}else if(!ack.ok)$('project-status').textContent='No se pudo confirmar el guardado: '+ack.error;pendingCloud=null;syncCloudButtons();}if(initialize){selectedExternalId=null;externalFormObject=null;if($('project-dialog').open)$('project-dialog').close();pendingCloud=null;let initial=serverArgs.initial_data||blankDesign();if(!serverArgs.imported&&!serverArgs.owner_exports){try{const saved=JSON.parse(localStorage.getItem(STORAGE));if(saved?.version===1&&(!initial.components.length||saved.updatedAt>initial.updatedAt))initial=saved;}catch{}}
