@@ -1,3 +1,4 @@
+import {createRuler} from './ruler.mjs';
 import {EXTERNAL_TYPES,supportPosition} from './external.mjs';
 import {drawExternalObject} from './external_view.mjs';
 import {replaceComponent,REPLACEMENTS} from './replace_component.mjs';
@@ -628,6 +629,7 @@ function colorPipeGroup(group,color){
  });
 }
 function renderModel(){
+ ruler.clear();$('ruler-result').textContent='Modelo actualizado. Marca el primer punto.';if(!rulerActive)$('ruler-panel').hidden=true;
  const lineRoots=componentLineRoots();
  clear(pipeModel);clear(externalGroup);clear(repairsGroup);clear(annotationsGroup);clear(portsGroup);clear(labelsGroup);syncEquipmentModels();
  for(const n of result.nodes){const group=new THREE.Group();group.userData.id=n.id;pipeModel.add(group);const f={...n.flange,rating:n.rating};
@@ -693,6 +695,18 @@ function resize(){
  height();
 }
 new ResizeObserver(resize).observe(wrap);$('panel').addEventListener('toggle',()=>{setTimeout(resize,50);height();});
+const ruler=createRuler(scene);let rulerActive=false;
+function setRulerActive(on){rulerActive=on;$('ruler-toggle').setAttribute('aria-pressed',String(on));$('ruler-toggle').classList.toggle('primary',on);$('ruler-panel').hidden=!on&&!ruler.getPoints().length;renderer.domElement.style.cursor=on?'crosshair':'';}
+$('ruler-toggle').onclick=()=>{if(!rulerActive){marking=false;setWeldMode(false);$('annotation-place').textContent='Elegir punto para nueva marca';}setRulerActive(!rulerActive);};
+$('ruler-clear').onclick=()=>{ruler.clear();$('ruler-result').textContent='Marca el primer punto sobre el modelo.';if(!rulerActive)$('ruler-panel').hidden=true;};
+window.addEventListener('keydown',event=>{if(event.key==='Escape'&&rulerActive)setRulerActive(false);});
+function measureAt(x,y,rect){
+ pickPointer.set(x/rect.width*2-1,1-y/rect.height*2);pickRay.setFromCamera(pickPointer,camera);let point=null,snapped='';
+ if($('ruler-snap').checked){let best=13;for(const port of result.ports.values()){if(port.endType==='run'||port.id==='origin')continue;const p=v(port.position).project(camera);if(p.z< -1||p.z>1)continue;const distance=Math.hypot((p.x+1)*rect.width/2-x,(1-p.y)*rect.height/2-y);if(distance<best){best=distance;point=port.position;snapped=port.label;}}}
+ if(!point){const hit=pickRay.intersectObject(model,true).find(h=>{for(let o=h.object;o;o=o.parent)if(!o.visible)return false;return h.object.isMesh;});if(hit)point=hit.point.toArray();}
+ if(!point){status('Regla: elige un punto sobre el modelo o una conexión.',true);return;}
+ const d=ruler.addPoint(point),fmt=n=>n.toLocaleString('es-CL',{maximumFractionDigits:1});$('ruler-result').textContent=d?'Distancia: '+fmt(d.length)+' mm ('+(d.length/1000).toLocaleString('es-CL',{maximumFractionDigits:3})+' m). ΔX '+fmt(d.delta[0])+' · ΔY '+fmt(d.delta[1])+' · ΔZ '+fmt(d.delta[2])+' mm.':'Primer punto marcado'+(snapped?' en '+snapped:' sobre la superficie')+'. Marca el segundo punto.';ruler.resize(camera,renderer);
+}
 const canvas=renderer.domElement;
 const pickRay=new THREE.Raycaster(),pickPointer=new THREE.Vector2();
 let clickStart=null;
@@ -714,6 +728,7 @@ canvas.addEventListener('pointerup',event=>{
  camera.updateMatrixWorld();
  model.updateMatrixWorld(true);
  portsGroup.updateMatrixWorld(true);
+ if(rulerActive){measureAt(x,y,rect);return;}
  if(weldMode){pickPointer.set(x/rect.width*2-1,1-y/rect.height*2);pickRay.setFromCamera(pickPointer,camera);const hits=pickRay.intersectObject(pipeModel,true);let chosen=null;for(const h of hits){let g=h.object;while(g&&!g.userData.id)g=g.parent;const n=result.nodes.find(n=>n.id===g?.userData.id);if(n?.kind==='pipe'){chosen={node:n,point:h.point.toArray()};break;}}if(!chosen){status('Haz clic sobre la superficie de un tramo de tubo.',true);return;}try{if(!updateSelected())return;const output=splitPipe(design,chosen.node.id,pipeDistance(chosen.node,chosen.point),catalog,'c'+uid().slice(0,24));selected=null;setDesign(output.design);selectNode(output.newId);setWeldMode(false);status('Soldadura '+output.weldTag+' creada. Segmentos identificados; conexiones conservadas.');}catch(error){status(error.message,true);}return;}
  if(marking){pickPointer.set(x/rect.width*2-1,1-y/rect.height*2);pickRay.setFromCamera(pickPointer,camera);placeAnnotation(pickRay);return;}
  function hitAt(px,py,includePorts){
@@ -753,7 +768,7 @@ async function capture(){
  const old={position:camera.position.clone(),target:controls.target.clone(),up:camera.up.clone(),left:camera.left,right:camera.right,top:camera.top,bottom:camera.bottom,zoom:camera.zoom,near:camera.near,far:camera.far,bg:scene.background},size=renderer.getSize(new THREE.Vector2()),pixel=renderer.getPixelRatio(),box=scene.getObjectByName('selection-box');
  capturing=true;controls.enabled=false;
  try{
-  portsGroup.visible=false;grid.visible=false;axes.visible=false;if(box)box.visible=false;scene.background=new THREE.Color(0xffffff);renderer.setPixelRatio(1);renderer.setSize(1600,900,false);fit('iso',1600/900);arrangeLabels();arrangeAnnotations(annotationsGroup,design,result,camera,renderer,true);renderer.render(scene,camera);return renderer.domElement.toDataURL('image/png');
+  portsGroup.visible=false;grid.visible=false;axes.visible=false;if(box)box.visible=false;scene.background=new THREE.Color(0xffffff);renderer.setPixelRatio(1);renderer.setSize(1600,900,false);fit('iso',1600/900);arrangeLabels();ruler.resize(camera,renderer);arrangeAnnotations(annotationsGroup,design,result,camera,renderer,true);renderer.render(scene,camera);return renderer.domElement.toDataURL('image/png');
  }finally{
   scene.background=old.bg;portsGroup.visible=true;grid.visible=true;axes.visible=true;if(box)box.visible=true;renderer.setPixelRatio(pixel);renderer.setSize(size.x,size.y,false);camera.position.copy(old.position);controls.target.copy(old.target);camera.up.copy(old.up);for(const key of ['left','right','top','bottom','zoom','near','far'])camera[key]=old[key];camera.updateProjectionMatrix();controls.enabled=true;controls.update();capturing=false;arrangeLabels();arrangeAnnotations(annotationsGroup,design,result,camera,renderer);
  }
@@ -781,7 +796,7 @@ $('repair-list').onchange=()=>{selected=null;selectedEquipmentId=null;selectedRe
 $('repair-delete').onclick=()=>{mutate(d=>{d.repairs=d.repairs.filter(r=>r.id!==selectedRepairId);});};
 $('repair-host').onchange=()=>{const n=result.nodes.find(n=>n.id===$('repair-host').value);if(n&&!selectedRepairId){$('repair-start').value=0;$('repair-length').value=Math.min(200,n.length);}updateRepair();};
 for(const id of ['repair-type','repair-color','repair-tag','repair-start','repair-length','repair-thickness','repair-roll','repair-coverage','repair-comment']){$(id).addEventListener('input',()=>{clearTimeout(detailTimer);detailTimer=setTimeout(updateRepair,160);});$(id).addEventListener('change',()=>{clearTimeout(detailTimer);updateRepair();refreshDetailUI();});}
-$('annotation-place').onclick=()=>{setWeldMode(false);if(selectedAnnotationId){const n=Number($('annotation-number').value);if(Number.isFinite(n))$('annotation-number').value=n+1;}selectedAnnotationId=null;marking=!marking;renderer.domElement.style.cursor=marking?'crosshair':'';$('annotation-place').textContent=marking?'Cancelar elección de punto':'Elegir punto para nueva marca';refreshDetailUI();status(marking?'Haz clic sobre el punto del dibujo que quieres señalar.':'Marcado cancelado.');};
+$('annotation-place').onclick=()=>{setRulerActive(false);setWeldMode(false);if(selectedAnnotationId){const n=Number($('annotation-number').value);if(Number.isFinite(n))$('annotation-number').value=n+1;}selectedAnnotationId=null;marking=!marking;renderer.domElement.style.cursor=marking?'crosshair':'';$('annotation-place').textContent=marking?'Cancelar elección de punto':'Elegir punto para nueva marca';refreshDetailUI();status(marking?'Haz clic sobre el punto del dibujo que quieres señalar.':'Marcado cancelado.');};
 $('annotation-list').onchange=()=>{selectedAnnotationId=$('annotation-list').value;const a=(design.annotations||[]).find(a=>a.id===selectedAnnotationId);if(!a)return;for(const [id,key] of [['annotation-number','number'],['annotation-text','text'],['annotation-style','style'],['annotation-color','color'],['annotation-x','offsetX'],['annotation-y','offsetY']])$(id).value=a[key];refreshDetailUI();};
 $('annotation-delete').onclick=()=>mutate(d=>{d.annotations=d.annotations.filter(a=>a.id!==selectedAnnotationId);});
 for(const id of ['annotation-number','annotation-text','annotation-style','annotation-color','annotation-x','annotation-y']){$(id).addEventListener('input',()=>{clearTimeout(detailTimer);detailTimer=setTimeout(updateAnnotation,160);});$(id).addEventListener('change',()=>{clearTimeout(detailTimer);updateAnnotation();});}
@@ -790,7 +805,7 @@ let liveTimer=null,liveUndoTimer=null,liveSelection=null;
 function setWeldMode(on){weldMode=on;$('weld-mode').classList.toggle('active',on);$('weld-mode').textContent=on?'Cancelar elección de soldadura':'Elegir punto de soldadura en el dibujo';renderer.domElement.style.cursor=on?'crosshair':'';}
 function deleteWeld(join){try{if(!updateSelected())return;const output=removeWeld(design,$('weld-list').value,catalog,join);setWeldMode(false);selected=null;setDesign(output.design);selectNode(output.id);status('Cordón '+output.weldTag+' eliminado. '+(join?'Los tramos quedaron unidos.':'Se conservan los segmentos y sus formas.'));}catch(error){status(error.message,true);}}
 $('weld-remove').onclick=()=>deleteWeld(true);$('weld-hide').onclick=()=>deleteWeld(false);
-$('weld-mode').onclick=()=>{if(!updateSelected())return;marking=false;$('annotation-place').textContent='Elegir punto para nueva marca';setWeldMode(!weldMode);status(weldMode?'Haz clic en el punto del tubo donde irá el cordón de soldadura.':'Selección de soldadura cancelada.');};
+$('weld-mode').onclick=()=>{setRulerActive(false);if(!updateSelected())return;marking=false;$('annotation-place').textContent='Elegir punto para nueva marca';setWeldMode(!weldMode);status(weldMode?'Haz clic en el punto del tubo donde irá el cordón de soldadura.':'Selección de soldadura cancelada.');};
 function updateSelected(){
  clearTimeout(liveTimer);if(!selected)return true;const current=design.components.find(c=>c.id===selected);if(!current)return true;
  const edited=form();if(JSON.stringify(current)===JSON.stringify(edited))return true;
@@ -919,6 +934,6 @@ window.addEventListener('message',e=>{if(e.data.type!=='streamlit:render')return
  else if(serverArgs.equipment_import_token&&serverArgs.equipment_import_token===design.equipmentImportToken)notify('equipment_applied',{equipmentApplied:design.equipmentImportToken});
  }catch(err){status(err.message,true);}
 });
-function animate(){requestAnimationFrame(animate);controls.update();arrangeLabels();arrangeAnnotations(annotationsGroup,design,result,camera,renderer,capturing);renderer.render(scene,camera);}animate();renderModel();fit('iso');refresh();$('nps').value=2;defaults();send('streamlit:componentReady',{apiVersion:1});height();
+function animate(){requestAnimationFrame(animate);ruler.resize(camera,renderer);controls.update();arrangeLabels();arrangeAnnotations(annotationsGroup,design,result,camera,renderer,capturing);renderer.render(scene,camera);}animate();renderModel();fit('iso');refresh();$('nps').value=2;defaults();send('streamlit:componentReady',{apiVersion:1});height();
 // Inspección de geometría sin datos privados para pruebas y soporte.
 window.pipingEditor={getDesign:()=>structuredClone(design),getResult:()=>result,load:d=>setDesign(d),capture,scene,camera,model,renderer};
