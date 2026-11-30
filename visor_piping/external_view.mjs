@@ -37,7 +37,7 @@ export function drawExternalObject(parent,object,selected){
   for(const sign of [-1,1]){
    box(group,steel,[leg,b,wall],[sign*(a-leg)/2,0,height+wall/2]);
    box(group,steel,[wall,b,leg],[sign*(a+wall)/2,0,height+wall-leg/2]);
-   if(!object.guides)continue;
+   if(!object.guides || sign<0)continue;
    const radius=(object.seatOD??219.1)/2;
    const h=radius+50,x=sign*(a-leg)/2;
    for(const side of [-1,1]){
