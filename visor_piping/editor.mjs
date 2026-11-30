@@ -1030,7 +1030,7 @@ $('external-add').onclick=guard(()=>{
  const id='ext'+uid(),sequence=(design.externalObjects||[]).length+1;
  const pipe=result.nodes.find(node=>node.id===selected&&node.kind==='pipe');
  const object={id,kind,tag:(support?'SOP-':'EST-')+sequence,
-  a:support?600:6000,b:support?450:850,height:support?500:5000,
+  a:support?200:6000,b:support?400:850,height:support?100:5000,
   position:[0,support?0:4500,0],rotation:[0,0,0]};
  if(support&&pipe){
   try{Object.assign(object,seatedSupport(object,pipe,pipe.length/2));}
