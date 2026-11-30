@@ -111,6 +111,30 @@ function savedLineColor(root){
  const color=root?.lineColor;
  return typeof color==='string'&&/^#[0-9a-f]{6}$/i.test(color)?color:null;
 }
+function selectedColorTarget(){
+ const [collection,id]=selectedExternalId?['externalObjects',selectedExternalId]:
+  selectedEquipmentId?['equipments',selectedEquipmentId]:
+  selectedRepairId?['repairs',selectedRepairId]:
+  selectedAnnotationId?['annotations',selectedAnnotationId]:['components',selected];
+ const object=design[collection]?.find(item=>item.id===id);
+ const key=collection==='components'&&weldSelection===id&&object?.weldTag?'weldColor':'elementColor';
+ return {collection,id,key,object};
+}
+function refreshElementColor(){
+ const {object,key}=selectedColorTarget();
+ elementColorControls.hidden=!object;
+ elementColorInput.value=object?.[key]||object?.color||'#3977aa';
+ elementColorReset.disabled=!object?.[key];
+}
+function setElementColor(color){
+ const {collection,id,key,object}=selectedColorTarget();
+ if(!object||object[key]===color)return;
+ mutate(next=>{
+  const item=next[collection].find(entry=>entry.id===id);
+  if(color)item[key]=color;
+  else delete item[key];
+ });
+}
 function refreshLineColor(){
  const root=selected?componentLineRoots().get(selected):null;
  $('line-color-controls').hidden=!root;
@@ -383,9 +407,10 @@ function addNameplate(group,e){
 }
 function equipmentKey(e){return e.asset.data.object.uuid+'|'+e.tag+'|'+JSON.stringify(e.nameplate||null);}
 function selectEquipment(id){if(!id)return;clearOtherSelection();workspace.showPane('details');$('section-equipment').open=true;selected=null;selectedEquipmentId=id;$('equipment').value=id;equipmentForm();highlight();workspace.refresh();status('Equipo '+(design.equipments||[]).find(e=>e.id===id).tag+' seleccionado. Puedes moverlo aquí o abrir Editar equipo.');}
+function equipmentDisplayKey(e){return equipmentKey(e)+'|'+(e.elementColor||'');}
 function syncEquipmentModels(){
- for(const group of [...equipmentModel.children]){const e=(design.equipments||[]).find(e=>e.id===group.userData.equipmentId);if(!e||group.userData.assetKey!==equipmentKey(e)){equipmentModel.remove(group);clear(group);}}
- for(const e of design.equipments||[]){let group=equipmentModel.children.find(g=>g.userData.equipmentId===e.id);if(!group){group=new THREE.Group();group.add(loadAsset(e.asset));group.userData={equipmentId:e.id,assetKey:equipmentKey(e)};addNameplate(group,e);equipmentModel.add(group);}group.position.set(...e.position);group.rotation.z=e.rotationDeg*Math.PI/180;}
+ for(const group of [...equipmentModel.children]){const e=(design.equipments||[]).find(e=>e.id===group.userData.equipmentId);if(!e||group.userData.assetKey!==equipmentDisplayKey(e)){equipmentModel.remove(group);clear(group);}}
+ for(const e of design.equipments||[]){let group=equipmentModel.children.find(g=>g.userData.equipmentId===e.id);if(!group){group=new THREE.Group();const asset=loadAsset(e.asset);if(e.elementColor)colorPipeGroup(asset,e.elementColor);group.add(asset);group.userData={equipmentId:e.id,assetKey:equipmentDisplayKey(e)};addNameplate(group,e);equipmentModel.add(group);}group.position.set(...e.position);group.rotation.z=e.rotationDeg*Math.PI/180;}
 }
 function drawBallValve(n,f,finish,group){
  const od=n.odMM,axis=n.axis,up=n.normal,side=norm(cross(axis,up));
@@ -728,6 +753,7 @@ function colorPipeGroup(group,color){
 function renderModel(){
  if(!renderer){workspace.draw();return;}
  const lineRoots=componentLineRoots();
+ const componentsById=new Map(design.components.map(c=>[c.id,c]));
  clear(pipeModel);clear(externalGroup);clear(repairsGroup);clear(annotationsGroup);clear(portsGroup);clear(labelsGroup);syncEquipmentModels();
  for(const n of result.nodes){const group=new THREE.Group();group.userData.id=n.id;pipeModel.add(group);const f={...n.flange,rating:n.rating};
   if(n.outletEndFlange)drawFlange(n.end,n.endAxis,{...n.outletEndFlange,rating:n.rating},group);
@@ -770,11 +796,26 @@ function renderModel(){
   else if(n.kind==='cap')plate(n.start,n.axis,f,group,true);
   else if(n.kind==='gauge')drawPressureGauge(n,group);
   else if(n.kind==='valve')drawValve(n,f,group);
-  const color=savedLineColor(lineRoots.get(n.id));
+  const component=componentsById.get(n.id);
+  const color=component?.elementColor||savedLineColor(lineRoots.get(n.id));
   if(color)colorPipeGroup(group,color);
+  if(component?.weldColor){
+   const weld=group.children.find(part=>part.userData.weldComponentId===n.id);
+   if(weld){
+    const material=weld.material;
+    weld.material=material.clone();
+    weld.material.color.set(component.weldColor);
+    if(!shared.has(material)&&!group.children.some(part=>part.material===material))material.dispose();
+   }
+  }
  }
- for(const object of design.externalObjects||[])drawExternalObject(externalGroup,object,object.id===selectedExternalId);
- drawRepairs(repairsGroup,design,result,repairMat,nutMat);createAnnotations(annotationsGroup,design);
+ for(const object of design.externalObjects||[]){
+  drawExternalObject(externalGroup,object,object.id===selectedExternalId);
+  if(object.elementColor)colorPipeGroup(externalGroup.children.at(-1),object.elementColor);
+ }
+ const details={...design};
+ for(const key of ['repairs','annotations'])details[key]=(design[key]||[]).map(item=>item.elementColor?{...item,color:item.elementColor}:item);
+ drawRepairs(repairsGroup,details,result,repairMat,nutMat);createAnnotations(annotationsGroup,details);
  const box=new THREE.Box3().setFromObject(model);totalSize=box.isEmpty()?1500:Math.max(box.getSize(new THREE.Vector3()).length(),500);grid.position.z=box.isEmpty()?-1:box.min.z-40;
  for(const repair of design.repairs||[]){const node=result.nodes.find(n=>n.id===repair.hostId),frame=pipeFrame(node,repair.startMM+repair.lengthMM/2),point=add(frame.point,mul(normal(frame.axis,repair.rollDeg),node.odMM/2+repair.thicknessMM+totalSize*.025));label(repair.tag,point);}
  for(const group of externalGroup.children){const object=design.externalObjects.find(item=>item.id===group.userData.externalId),bounds=new THREE.Box3().setFromObject(group),center=bounds.getCenter(new THREE.Vector3());label(object.tag,[center.x,center.y,bounds.max.z+totalSize*.025]);}
@@ -783,7 +824,7 @@ function renderModel(){
  for(const p of result.freePorts){if(p.id!=='origin')label(p.label,add(p.position,mul(normal(p.axis),Math.max(80,totalSize*.035))));const r=Math.max(8,Math.min(40,totalSize*.012)),m=mesh(new THREE.SphereGeometry(r,20,16),new THREE.MeshStandardMaterial({color:p.id===activePort?0xf7a73b:0x20b99d,emissive:p.id===activePort?0x422200:0x003329}),portsGroup);m.position.copy(v(p.position));m.userData.portId=p.id;}
  labelsGroup.visible=labelsVisible;grid.scale.setScalar(Math.max(1,totalSize/6000));axes.scale.setScalar(Math.max(1,totalSize/2000));highlight();
 }
-function highlight(){workspace.draw();if(!renderer)return;model.traverse(o=>{if(o.isMesh&&o.material){const id=o.parent?.userData.id;/* Materiales compartidos se mantienen neutros; la selección usa un recuadro. */}});const old=scene.getObjectByName('selection-box');if(old){scene.remove(old);old.geometry.dispose();old.material.dispose();}if(selected||selectedEquipmentId||selectedRepairId){const group=selected?pipeModel.children.find(g=>g.userData.id===selected):selectedEquipmentId?equipmentModel.children.find(g=>g.userData.equipmentId===selectedEquipmentId):repairsGroup.children.find(g=>g.userData.repairId===selectedRepairId);if(group){const box=new THREE.BoxHelper(group,0xffc66d);box.name='selection-box';scene.add(box);}}}
+function highlight(){refreshElementColor();workspace.draw();if(!renderer)return;model.traverse(o=>{if(o.isMesh&&o.material){const id=o.parent?.userData.id;/* Materiales compartidos se mantienen neutros; la selección usa un recuadro. */}});const old=scene.getObjectByName('selection-box');if(old){scene.remove(old);old.geometry.dispose();old.material.dispose();}if(selected||selectedEquipmentId||selectedRepairId){const group=selected?pipeModel.children.find(g=>g.userData.id===selected):selectedEquipmentId?equipmentModel.children.find(g=>g.userData.equipmentId===selectedEquipmentId):repairsGroup.children.find(g=>g.userData.repairId===selectedRepairId);if(group){const box=new THREE.BoxHelper(group,0xffc66d);box.name='selection-box';scene.add(box);}}}
 function arrangeLabels(){
  if(!labelsVisible)return;
  camera.updateMatrixWorld();const size=renderer.getSize(new THREE.Vector2()),w=size.x,h=size.y,units=(camera.top-camera.bottom)/camera.zoom/h,font=capturing?22:13,occupied=[];
@@ -1138,6 +1179,21 @@ scaleSelect.add(new Option('Escala automática',''));
 for(const ratio of [5,10,20,25,50,100,200,250,500,1000,2000,5000])
  scaleSelect.add(new Option('1:'+ratio,String(ratio)));
 $('model-angle').after(scaleSelect);
+const elementColorControls=document.createElement('span');
+elementColorControls.hidden=true;
+const elementColorInput=document.createElement('input');
+elementColorInput.type='color';
+elementColorInput.setAttribute('aria-label','Color del elemento seleccionado');
+elementColorInput.title='Color del elemento seleccionado';
+elementColorInput.onchange=()=>setElementColor(elementColorInput.value);
+const elementColorReset=document.createElement('button');
+elementColorReset.type='button';
+elementColorReset.textContent='Restaurar color';
+elementColorReset.onclick=()=>setElementColor(null);
+const elementColorLabel=document.createElement('label');
+elementColorLabel.append('Color de selección ',elementColorInput);
+elementColorControls.append(elementColorLabel,elementColorReset);
+scaleSelect.after(elementColorControls);
 const scaleBar=document.createElement('div');
 scaleBar.setAttribute('aria-label','Regla gráfica');
 Object.assign(scaleBar.style,{position:'absolute',left:'14px',bottom:'14px',pointerEvents:'none',color:'#EDF2F6',background:'#202A34',padding:'4px 8px',fontSize:'12px',whiteSpace:'nowrap'});
