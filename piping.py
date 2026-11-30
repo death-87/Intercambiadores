@@ -21,6 +21,19 @@ from piping_core import validar_piping,materiales_piping
 from visor_piping import declarar_piping
 
 
+def guias_perfil_l(soporte):
+    cantos = []
+    for nombre, activo, lado in (
+        ('entrada', 'inletGuides', 'inletGuideSide'),
+        ('salida', 'guides', 'outletGuideSide'),
+    ):
+        if soporte.get(activo) is True:
+            seleccion = soporte.get(lado)
+            ubicacion = 'izq.' if seleccion == 'left' else 'der.' if seleccion == 'right' else 'ambos lados'
+            cantos.append(f'{nombre}: {ubicacion}')
+    return 'Sí · ' + '; '.join(cantos) if cantos else 'No'
+
+
 def filas_distancias_soportes(diseno):
     tramos = {pieza['id']: pieza for pieza in diseno['components'] if pieza['kind'] == 'pipe'}
     anteriores = {}
@@ -63,11 +76,12 @@ def filas_distancias_soportes(diseno):
                 tag_a if tramo_a == tramo_b else f'{tag_a} → {tag_b}',
                 inicio['tag'], fin['tag'], f'{distancia_b - distancia_a:.1f}',
                 inicio.get('comment', ''), fin.get('comment', ''),
+                guias_perfil_l(inicio), guias_perfil_l(fin),
             ])
         if len(soportes) == 1:
             _, tramo, soporte = soportes[0]
-            filas.append([tramos[tramo]['tag'], soporte['tag'], '—', '—', soporte.get('comment', ''), ''])
-    filas.extend(['Sin tramo', soporte['tag'], '—', '—', soporte.get('comment', ''), ''] for soporte in sin_tramo)
+            filas.append([tramos[tramo]['tag'], soporte['tag'], '—', '—', soporte.get('comment', ''), '', guias_perfil_l(soporte), ''])
+    filas.extend(['Sin tramo', soporte['tag'], '—', '—', soporte.get('comment', ''), '', guias_perfil_l(soporte), ''] for soporte in sin_tramo)
     return filas
 
 
@@ -116,10 +130,13 @@ def pdf_piping(diseno,imagen,layout="overview"):
     ]))
     story.append(image)
     if filas_soportes:
-        encabezado = ['Tramo', 'Desde', 'Hasta', 'Distancia', 'Comentario desde', 'Comentario hasta']
+        encabezado = [
+            'Tramo', 'Desde', 'Hasta', 'Distancia', 'Comentario desde', 'Comentario hasta',
+            'Guías perfil L desde', 'Guías perfil L hasta',
+        ]
         tabla_soportes = Table(
             [[p(celda) for celda in fila] for fila in [encabezado, *filas_soportes]],
-            colWidths=[30*mm, 27*mm, 27*mm, 34*mm, 71*mm, 71*mm],
+            colWidths=[29*mm, 21*mm, 21*mm, 21*mm, 48*mm, 48*mm, 36*mm, 36*mm],
             repeatRows=1,
         )
         tabla_soportes.setStyle(TableStyle([

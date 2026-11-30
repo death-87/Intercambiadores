@@ -884,6 +884,10 @@ function arrangeLabels(){
  camera.updateMatrixWorld();const size=renderer.getSize(new THREE.Vector2()),w=size.x,h=size.y,units=(camera.top-camera.bottom)/camera.zoom/h,font=capturing?22:13,occupied=[];
  for(const sprite of [...(labelsVisible?labelsGroup.children:[]),...supportDrawing.children].filter(o=>o.isSprite)){
   const data=sprite.userData,projected=v(data.anchor).project(camera),labelWidth=Math.max(24,data.textWidth*font/data.fontSize),labelHeight=font+5;
+  const inside = capturing || [projected.x, projected.y, projected.z].every(value => value >= -1 && value <= 1);
+  sprite.visible = inside;
+  if (data.line) data.line.visible = inside;
+  if (!inside) continue;
   let x=(projected.x+1)*w/2,y=(1-projected.y)*h/2;x=Math.max(labelWidth/2+12,Math.min(w-labelWidth/2-12,x));y=Math.max(labelHeight+12,Math.min(h-labelHeight-15,y));
   for(let attempt=0;attempt<14;attempt++){const box={x:x-labelWidth/2-4,y:y-labelHeight/2-3,w:labelWidth+8,h:labelHeight+6};if(!occupied.some(r=>box.x<r.x+r.w&&box.x+box.w>r.x&&box.y<r.y+r.h&&box.y+box.h>r.y)){occupied.push(box);break;}y-=labelHeight+6;if(y<25){y=Math.min(h-30,(1-projected.y)*h/2+labelHeight*(attempt+1));x=Math.min(w-labelWidth/2-12,x+30);}}
   sprite.scale.set(units*512*font/data.fontSize,units*80*font/data.fontSize,1);sprite.position.set(x/w*2-1,1-y/h*2,projected.z).unproject(camera);

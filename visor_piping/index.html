@@ -137,9 +137,9 @@
  <label for="external-rz">Giro Z (°)</label><input id="external-rz" type="number" min="-360" max="360" step="any">
  <div class="buttons"><button id="external-apply" type="button">Aplicar cambios</button><button id="external-remove" type="button">Quitar elemento</button></div>
  <div id="external-seat" hidden>
-  <label><input id="support-guides-in" type="checkbox"> Guías en el canto de entrada</label>
+  <label><input id="support-guides-in" type="checkbox"> Guías de perfil L en el canto de entrada</label>
   <label for="support-guides-in-side">Perfiles en el canto de entrada</label><select id="support-guides-in-side"><option value="both">2 · Uno a cada lado</option><option value="left">1 · Izquierdo</option><option value="right">1 · Derecho</option></select>
-  <label><input id="support-guides" type="checkbox"> Guías en el canto de salida</label>
+  <label><input id="support-guides" type="checkbox"> Guías de perfil L en el canto de salida</label>
   <label for="support-guides-side">Perfiles en el canto de salida</label><select id="support-guides-side"><option value="both">2 · Uno a cada lado</option><option value="left">1 · Izquierdo</option><option value="right">1 · Derecho</option></select>
   <small>Lados mirando desde la entrada hacia la salida del tramo.</small>
   <p>Arrastra el soporte hasta el tubo para apoyarlo en su tangente inferior.</p>
@@ -162,4 +162,4 @@
 </div>
 <div class="status" id="status" role="status">Edita el diseño o abre un respaldo JSON.</div>
 <dialog id="project-dialog" style="border:1px solid #ccdbe5;border-radius:12px;max-width:540px;width:90%;padding:22px"><h3>Guardar diseño</h3><label for="project-name">Nombre del proyecto</label><input id="project-name" maxlength="120" placeholder="Equipo piping"><div class="buttons"><button class="primary" id="project-save-local" hidden>Guardar en este navegador</button><button id="project-save-cloud">Guardar como copia</button><button class="primary" id="project-overwrite" hidden>Sobrescribir archivo</button></div><p class="note" id="project-location">Abre un diseño de la nube desde Mis diseños para actualizarlo.</p><label for="project-list">Proyectos de este navegador</label><select id="project-list" size="5"></select><div class="buttons"><button id="project-load-local" hidden>Abrir seleccionado</button><button id="project-close">Cerrar</button></div><p id="project-status" role="status"></p></dialog>
-<script type="module" src="editor.mjs?v=6"></script></body></html>
+<script type="module" src="editor.mjs?v=7"></script></body></html>

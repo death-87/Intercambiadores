@@ -231,6 +231,7 @@ class PipingTests(unittest.TestCase):
              'seatPipe': 'p1b' if i == 3 else 'p1', 'seatMM': 50 if i == 3 else i * 100, 'comment': f'Comentario del SP{i}'}
             for i in (3, 1, 2)
         ]
+        design['externalObjects'][0].update(inletGuides=True, inletGuideSide='left', guides=True)
         filas = filas_distancias_soportes(design)
         self.assertEqual([fila[1:4] for fila in filas], [
             ['SP1', 'SP2', '100.0'], ['SP2', 'SP3', '100.0'],
@@ -244,6 +245,8 @@ class PipingTests(unittest.TestCase):
         self.assertLess(reader.pages[0].images[0].image.width, capture.width)
         self.assertIn('Distancias entre soportes', first_page)
         self.assertIn('Comentario del SP3', first_page)
+        self.assertIn('Guías perfil L', first_page)
+        self.assertEqual(filas[1][6:], ['No', 'Sí · entrada: izq.; salida: ambos lados'])
         text = '\n'.join(page.extract_text() for page in reader.pages)
         self.assertIn('Isométrico ampliado', text)
         self.assertNotIn('Vistas interrumpidas', text)
