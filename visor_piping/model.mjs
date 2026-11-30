@@ -86,7 +86,15 @@ export function compute(d,catalog){
    const pad=c.kind==='poncho'?ponchoDimensions(c,pipe.odMM,item(catalog,c.outNps).odMM,origin.runLengthMM):undefined;
    const node={...c,pad,fitting,nps,rating,start,end,axis:branchAxis,endAxis:branchAxis,normal:normal(branchAxis),center:mul(add(start,end),.5),length,flange,odMM:pipe.odMM,endNps:c.outNps,endType:c.kind==='thredolet'?'threaded':'plain',endRating:rating,origin,runCenter:center};nodes.push(node);ports.set(c.id+':out',{id:c.id+':out',position:end,axis:branchAxis,nps:c.outNps,endType:c.kind==='thredolet'?'threaded':'plain',threadGender:c.kind==='thredolet'?'female':undefined,rating,label:c.tag+(c.kind==='thredolet'?' · salida roscada NPT':' · salida soldada')});continue;
   }
-  const axis=c.kind==='pipe'?pipeHeading(origin.axis,c.pipeYawDeg||0,c.pipePitchDeg||0):origin.axis,n=normal(axis,c.rollDeg);let start=[...origin.position],adapter=null,reverse=false;
+  const curveRoll=(c.pipeCurveRollDeg||0)%360;
+  const horizontalCurve=c.kind==='pipe'&&c.pipeCurveDeg&&curveRoll===0;
+  const heading=Math.atan2(origin.axis[1],origin.axis[0]);
+  const baseAxis=horizontalCurve?[Math.cos(heading),Math.sin(heading),0]:origin.axis;
+  const axis=c.kind==='pipe'?pipeHeading(baseAxis,c.pipeYawDeg||0,c.pipePitchDeg||0):origin.axis,n=normal(axis,c.rollDeg);
+  const azimuth=Math.atan2(axis[1],axis[0]);
+  const lateral=[-Math.sin(azimuth),Math.cos(azimuth),0];
+  const curveAngle=curveRoll*Math.PI/180;
+  const curveNormal=add(mul(lateral,Math.cos(curveAngle)),mul(cross(axis,lateral),Math.sin(curveAngle)));let start=[...origin.position],adapter=null,reverse=false;
   if(c.kind==='pipe'&&c.parentPort==='origin')start=add(start,[c.pipeXMM||0,c.pipeYMM||0,c.pipeZMM||0]);
   // Bridas contraparte automáticas al conectar un extremo enflanchado.
   if(femaleThreaded||inletType==='threaded'){/* Unión NPT, sin bridas ni contraparte automática. */}
@@ -98,7 +106,7 @@ export function compute(d,catalog){
    const seat=add(start,mul(axis,3));adapter={start:add(seat,mul(axis,flange.lengthMM)),axis:mul(axis,-1),reverse:true,flange,nps:inletNps,rating};start=add(seat,mul(axis,flange.lengthMM));
   }
   let end=add(start,mul(axis,c.lengthMM)),endAxis=axis,endNps=nps,endType='plain',branch=null,center=add(start,mul(axis,c.lengthMM/2)),length=c.lengthMM,teeA=null,teeB=null,teeLegEnd=null,teeEntry=c.teeEntry||'a',effectiveBranchNps=c.branchNps,endRating=rating,outletFlange=null;
-  if(c.kind==='pipe'){const curveNormal=normal(axis,c.pipeCurveRollDeg||0),shape={...c,start,axis,normal:n,curveNormal,length};if(c.pipeCurveDeg&&length/(Math.abs(c.pipeCurveDeg)*Math.PI/180)<=pipe.odMM/2)throw Error('La curva necesita un radio mayor al radio exterior del tubo.');const last=pipeFrame(shape,length);end=last.point;endAxis=last.axis;center=pipeFrame(shape,length/2).point;
+  if(c.kind==='pipe'){const shape={...c,start,axis,normal:n,curveNormal,length};if(c.pipeCurveDeg&&length/(Math.abs(c.pipeCurveDeg)*Math.PI/180)<=pipe.odMM/2)throw Error('La curva necesita un radio mayor al radio exterior del tubo.');const last=pipeFrame(shape,length);end=last.point;endAxis=last.axis;center=pipeFrame(shape,length/2).point;
   }else if(c.kind==='elbow'){
    const a=c.bendAngle*Math.PI/180,R=elbowRadius(c,nps,pipe.odMM);length=R*a;
    const point=t=>add(start,add(mul(axis,R*Math.sin(a*t)),mul(n,R*(1-Math.cos(a*t)))));
@@ -140,7 +148,7 @@ export function compute(d,catalog){
   }
   let outletEndFlange=null;if(['pipe','elbow','tee','reducer'].includes(c.kind)&&c.outletEnd==='flanged'){outletEndFlange=item(catalog,endNps).flanges[rating];endType='flanged';}
   if(branch&&c.branchEnd==='flanged'){branch.flangeSpec=item(catalog,branch.nps).flanges[rating];branch.bodyPosition=[...branch.position];branch.position=add(branch.position,mul(branch.axis,branch.flangeSpec.lengthMM));branch.endType='flanged';}
-  const node={...c,curveNormal:normal(axis,c.pipeCurveRollDeg||0),nps,rating,start,end,axis,endAxis,inletType,normal:n,center,length,flange,odMM:pipe.odMM,endNps,endType,endRating,outletFlange,outletEndFlange,teeA,teeB,teeLegEnd,teeEntry,branchNps:effectiveBranchNps,branch,adapter,reverse,origin};nodes.push(node);used.add(c.parentPort);
+  const node={...c,curveNormal,nps,rating,start,end,axis,endAxis,inletType,normal:n,center,length,flange,odMM:pipe.odMM,endNps,endType,endRating,outletFlange,outletEndFlange,teeA,teeB,teeLegEnd,teeEntry,branchNps:effectiveBranchNps,branch,adapter,reverse,origin};nodes.push(node);used.add(c.parentPort);
   if(!['cap','gauge'].includes(c.kind)&&c.outletEnd!=='vent45')ports.set(c.id+':out',{id:c.id+':out',position:outletEndFlange?add(end,mul(endAxis,outletEndFlange.lengthMM)):end,axis:endAxis,nps:endNps,endType,threadGender:endType==='threaded'?(c.kind==='pipe'?'male':'female'):undefined,rating:endRating,flangeSpec:outletEndFlange||(c.kind==='flangeSW'&&!reverse?flange:undefined)||(c.kind==='valve'?(outletFlange||flange):undefined),label:c.tag+(c.kind==='tee'?(teeEntry==='a'?' · lado B':' · lado A'):' · salida principal')});
   if(['tee','pipe'].includes(c.kind)&&origin.id==='origin')ports.set(c.id+':in',{id:c.id+':in',position:start,axis:mul(axis,-1),nps:inletNps,endType:'plain',rating,label:c.tag+(c.kind==='pipe'?' · inicio':teeEntry==='branch'?' · derivación':teeEntry==='b'?' · lado B':' · lado A')});
   if(c.kind==='elbow'){const a=c.bendAngle*Math.PI/360,tangent=norm(add(mul(axis,Math.cos(a)),mul(n,Math.sin(a))));ports.set(c.id+':tap',{id:c.id+':tap',position:center,axis:tangent,inletAxis:[...axis],outletAxis:[...endAxis],radialAxis:sub(mul(axis,Math.sin(a)),mul(n,Math.cos(a))),nps,endType:'run',rating,runLengthMM:0,hostKind:'elbow',elbowSurface:{start:[...start],axis:[...axis],normal:[...n],radiusMM:elbowRadius(c,nps,pipe.odMM),angleRad:c.bendAngle*Math.PI/180,odMM:pipe.odMM},label:c.tag+' · centro del codo'});}
