@@ -116,7 +116,7 @@ def pdf_piping(diseno,imagen,layout="overview"):
     ]))
     story.append(image)
     if filas_soportes:
-        encabezado = ['Tramo', 'Desde', 'Hasta', 'Distancia sobre eje (mm)', 'Comentario desde', 'Comentario hasta']
+        encabezado = ['Tramo', 'Desde', 'Hasta', 'Distancia', 'Comentario desde', 'Comentario hasta']
         tabla_soportes = Table(
             [[p(celda) for celda in fila] for fila in [encabezado, *filas_soportes]],
             colWidths=[30*mm, 27*mm, 27*mm, 34*mm, 71*mm, 71*mm],

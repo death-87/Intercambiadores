@@ -90,7 +90,7 @@ export function createPlanView(canvas, select) {
     for(let y=.5;y<height;y+=24) stroke([[0,y],[width,y]],colors.grid);
     hitTargets = [];
     const usedLabels = [];
-    const label = (text, x, y, color, priority=false) => {
+    const label = (text, x, y, color, priority=false, background=true) => {
       if (!text || x<0 || x>width || y<12 || y>height-12) return;
       context.font='600 12px system-ui,sans-serif';
       const size=context.measureText(text).width;
@@ -98,8 +98,10 @@ export function createPlanView(canvas, select) {
       const box=[left,y-12,left+size,y+3];
       if (!priority && usedLabels.some(other=>box[0]<other[2] && box[2]>other[0] && box[1]<other[3] && box[3]>other[1])) return;
       usedLabels.push(box);
-      context.fillStyle=colors.background;
-      context.fillRect(left-2,y-11,size+4,14);
+      if (background) {
+        context.fillStyle=colors.background;
+        context.fillRect(left-2,y-11,size+4,14);
+      }
       context.fillStyle=color;
       context.fillText(text,left,y);
     };
@@ -143,10 +145,10 @@ export function createPlanView(canvas, select) {
         context.lineWidth=2;
         context.strokeRect(x-8,y-8,16,16);
       }
-      if((item.kind==='supports'?options.supportTags:options.labels&&item.kind!=='ports') || active(item)) label(item.tag,x,y+(item.kind==='welds'?-12:20),color,active(item));
+      if((item.kind==='supports'?options.supportTags:options.labels&&item.kind!=='ports') || active(item)) label(item.tag,x,y+(item.kind==='welds'?-12:20),item.kind==='supports'?'#000':color,active(item),item.kind!=='supports');
       hitTargets.push({...item,path:[[x,y]]});
     }
-    if(options.supportDimensions)for(const dim of supportDimensions(design,layout)){const pts=dim.points.map(project),mid=project(dim.midpoint),offset=35;stroke(pts.map(([x,y])=>[x,y+offset]),colors.ink,1);for(const p of [pts[0],pts.at(-1)])stroke([p,[p[0],p[1]+offset+5]],colors.ink,1);label('eje '+number.format(dim.distance)+' mm',mid[0],mid[1]+offset+16,colors.ink,true);}
+    if(options.supportDimensions)for(const dim of supportDimensions(design,layout)){const pts=dim.points.map(project),mid=project(dim.midpoint),offset=35;stroke(pts.map(([x,y])=>[x,y+offset]),colors.ink,1);for(const p of [pts[0],pts.at(-1)])stroke([p,[p[0],p[1]+offset+5]],colors.ink,1);label(number.format(dim.distance),mid[0],mid[1]+offset+16,colors.ink,true,false);}
     if(options.preview){
       const [x,y]=project(options.preview);
       if(x>=0&&x<=width&&y>=24&&y<=height-34){

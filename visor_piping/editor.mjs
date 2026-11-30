@@ -396,7 +396,34 @@ function reducer(n,parent){
  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geo.setIndex(indices);geo.computeVertexNormals();const body=mesh(geo,metal,parent);body.name=n.reduction==='eccentric'?'Reducción excéntrica BW':'Reducción concéntrica BW';
 }
 
-function label(text,position,background=false){const canvas=document.createElement('canvas');canvas.width=512;canvas.height=80;const ctx=canvas.getContext('2d');ctx.font='26px sans-serif';ctx.fillStyle='#ffffff';ctx.textAlign='center';const caption=text.slice(0,45);let fs=26;while(ctx.measureText(caption).width>480&&fs>13){fs--;ctx.font=fs+'px sans-serif';}if(background){ctx.fillStyle='#ffffff';ctx.fillRect(256-ctx.measureText(caption).width/2-9,8,ctx.measureText(caption).width+18,64);ctx.fillStyle='#17394c';}ctx.fillText(caption,256,49,480);const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;const m=new THREE.SpriteMaterial({map:texture,color:0xedf2f6,depthTest:false,transparent:true});const sprite=new THREE.Sprite(m);sprite.position.copy(v(position));const scale=Math.max(250,totalSize*.23);sprite.scale.set(scale,scale*80/512,1);sprite.userData={solidLabel:background,anchor:[...position],textWidth:ctx.measureText(caption).width,fontSize:fs};labelsGroup.add(sprite);return sprite;}
+function label(text, position, supportLabel = false) {
+ const canvas = document.createElement('canvas');
+ canvas.width = 512;
+ canvas.height = 80;
+ const ctx = canvas.getContext('2d');
+ let fontSize = 26;
+ ctx.font = fontSize + 'px sans-serif';
+ ctx.fillStyle = '#ffffff';
+ ctx.textAlign = 'center';
+ const caption = text.slice(0, 45);
+ while (ctx.measureText(caption).width > 480 && fontSize > 13) {
+  ctx.font = --fontSize + 'px sans-serif';
+ }
+ ctx.fillText(caption, 256, 49, 480);
+ const texture = new THREE.CanvasTexture(canvas);
+ texture.colorSpace = THREE.SRGBColorSpace;
+ const material = new THREE.SpriteMaterial({
+  map: texture, color: supportLabel ? 0xffffff : 0xedf2f6,
+  depthTest: false, transparent: true, toneMapped: !supportLabel,
+ });
+ const sprite = new THREE.Sprite(material);
+ sprite.position.copy(v(position));
+ const scale = Math.max(250, totalSize * .23);
+ sprite.scale.set(scale, scale * 80 / 512, 1);
+ sprite.userData = {supportLabel, anchor: [...position], textWidth: ctx.measureText(caption).width, fontSize};
+ labelsGroup.add(sprite);
+ return sprite;
+}
 let totalSize=1500,capturing=false;
 function equipmentForm(){const e=(design.equipments||[]).find(e=>e.id===$('equipment').value);for(const [id,i] of [['equipment-x',0],['equipment-y',1],['equipment-z',2]])$(id).value=e?.position[i]??0;$('equipment-rotation').value=e?.rotationDeg??0;$('equipment-apply').disabled=!e;$('equipment-remove').disabled=!e;$('equipment-edit').disabled=!e?.sourceDesign;}
 function addNameplate(group,e){
@@ -826,7 +853,7 @@ function renderModel(){
  if($('support-dimensions').checked)for(const dim of supportDimensions(design,result)){
   const drop=Math.max(80,dim.from.height,dim.to.height)+totalSize*.04,points=dim.points.map(p=>[p[0],p[1],p[2]-drop]),mat=new THREE.LineBasicMaterial({color:0xb77a29,depthTest:false});
   const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints(points.map(v)),mat);supportDrawing.add(line);for(const [a,b] of [[dim.points[0],points[0]],[dim.points.at(-1),points.at(-1)]])supportDrawing.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([v(a),v(b)]),mat));
-  const mid=[dim.midpoint[0],dim.midpoint[1],dim.midpoint[2]-drop],sprite=label('eje '+dim.distance.toLocaleString('es-CL',{maximumFractionDigits:1})+' mm',mid,true);supportDrawing.add(sprite);
+  const mid=[dim.midpoint[0],dim.midpoint[1],dim.midpoint[2]-drop],sprite=label(dim.distance.toLocaleString('es-CL',{maximumFractionDigits:1}),mid,true);supportDrawing.add(sprite);
  }
  for(const e of design.equipments||[]){const group=equipmentModel.children.find(g=>g.userData.equipmentId===e.id),box=new THREE.Box3().setFromObject(group),center=box.getCenter(new THREE.Vector3());label(e.tag,[center.x,center.y,box.max.z+totalSize*.04]);}
  for(const n of result.nodes){if(n.weldTag)label(n.weldTag,add(n.start,mul(normal(n.axis),Math.max(n.odMM,totalSize*.04))));const shift=Math.max(n.odMM*(n.kind==='valve'?3.3:1.3),totalSize*.06),point=add(n.center,mul(n.normal,shift));const sprite=label(n.tag+(n.kind==='pipe'?' · '+n.length.toFixed(0)+' mm':''),point);sprite.userData.selected=n.id===selected;if(sprite.userData.selected)sprite.material.color.setHex(0xffc66d);const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints([v(n.center),v(point)]),new THREE.LineBasicMaterial({color:0x9eafbd,transparent:true,opacity:.8,depthTest:false}));sprite.userData.line=line;sprite.userData.center=[...n.center];labelsGroup.add(line);}
@@ -1021,14 +1048,14 @@ async function capture(){
  const insertionWasVisible=insertionMarker.visible;insertionMarker.visible=false;
  const old={position:camera.position.clone(),target:controls.target.clone(),up:camera.up.clone(),left:camera.left,right:camera.right,top:camera.top,bottom:camera.bottom,zoom:camera.zoom,near:camera.near,far:camera.far,bg:scene.background},size=renderer.getSize(new THREE.Vector2()),pixel=renderer.getPixelRatio(),box=scene.getObjectByName('selection-box');
  const labelSprites=[...labelsGroup.children,...supportDrawing.children].filter(item=>item.isSprite);
- for(const sprite of labelSprites)sprite.material.color.setHex(sprite.userData.solidLabel?0xffffff:0x1b3446);
+ for(const sprite of labelSprites)sprite.material.color.setHex(sprite.userData.supportLabel?0x000000:0x1b3446);
  const exportWelds=[],exportWeldMaterial=new THREE.MeshBasicMaterial({color:0x111111});
  capturing=true;controls.enabled=false;
  try{
   portsGroup.visible=false;grid.visible=false;axes.visible=false;if(box)box.visible=false;scene.background=new THREE.Color(0xffffff);renderer.setPixelRatio(1);renderer.setSize(3200,1800,false);fit('iso',3200/1800);const weldUnits=(camera.top-camera.bottom)/camera.zoom/1800;model.traverse(o=>{if(!o.isMesh||!/(cordón|soldadura)/i.test(o.name))return;const original=o.geometry,p=original.parameters;exportWelds.push({o,geometry:original,material:o.material});o.material=exportWeldMaterial;if(original.type==='TorusGeometry')o.geometry=new THREE.TorusGeometry(p.radius,Math.max(p.tube,Math.min(p.radius*.15,weldUnits*2)),p.radialSegments,p.tubularSegments);else if(original.type==='TubeGeometry')o.geometry=new THREE.TubeGeometry(p.path,p.tubularSegments,Math.max(p.radius,weldUnits*1.5),p.radialSegments,p.closed);});arrangeLabels();ruler.resize(camera,renderer);arrangeAnnotations(annotationsGroup,design,result,camera,renderer,true);renderer.render(scene,camera);const output=document.createElement('canvas');output.width=3200;output.height=1800;const ctx=output.getContext('2d');ctx.drawImage(renderer.domElement,0,0);if(design.northRose?.visible){const rose=document.createElement('canvas');rose.width=rose.height=300;drawNorthRose(rose,camera,design.northRose);ctx.drawImage(rose,2880,1480);}return output.toDataURL('image/png');
  }finally{
   for(const entry of exportWelds){if(entry.o.geometry!==entry.geometry)entry.o.geometry.dispose();entry.o.geometry=entry.geometry;entry.o.material=entry.material;}exportWeldMaterial.dispose();
-  for(const sprite of labelSprites)sprite.material.color.setHex(sprite.userData.solidLabel?0xffffff:sprite.userData.selected?0xffc66d:0xedf2f6);
+  for(const sprite of labelSprites)sprite.material.color.setHex(sprite.userData.supportLabel?0xffffff:sprite.userData.selected?0xffc66d:0xedf2f6);
   insertionMarker.visible=insertionWasVisible;scene.background=old.bg;portsGroup.visible=true;grid.visible=true;axes.visible=true;if(box)box.visible=true;renderer.setPixelRatio(pixel);renderer.setSize(size.x,size.y,false);camera.position.copy(old.position);controls.target.copy(old.target);camera.up.copy(old.up);for(const key of ['left','right','top','bottom','zoom','near','far'])camera[key]=old[key];camera.updateProjectionMatrix();controls.enabled=true;controls.update();capturing=false;arrangeLabels();arrangeAnnotations(annotationsGroup,design,result,camera,renderer);
  }
 }
