@@ -203,7 +203,11 @@ function applyExternal(snap=false){
   object.guides=$('support-guides').checked;
   object.outletGuideSide=$('support-guides-side').value;
  }
- if(!snap && (object.height!==active.height || [...object.position,...object.rotation].some((v,i)=>v!==[...active.position,...active.rotation][i])))delete object.seatPipe;
+ if(!snap && [...object.position,...object.rotation].some((v,i)=>v!==[...active.position,...active.rotation][i]))delete object.seatPipe;
+ else if(!snap && active.seatPipe && (object.height!==active.height||object.a!==active.a)){
+  const pipe=result.nodes.find(n=>n.id===active.seatPipe);
+  if(pipe)Object.assign(object,seatedSupport(object,pipe,active.seatMM,active.seatReference));
+ }
  if(snap){
   const pipe=result.nodes.find(node=>node.id===$('external-pipe').value);
   if(!pipe)throw Error('Selecciona un tramo.');
@@ -211,6 +215,7 @@ function applyExternal(snap=false){
   const mm=ref==='fraction'?pipe.length*externalNumber('external-fraction')/100:externalNumber('support-distance');
   Object.assign(object,seatedSupport(object,pipe,ref==='end'?pipe.length-mm:mm,ref));
  }
+ if(JSON.stringify(object)===JSON.stringify(active))return;
  if(mutate(next=>{next.externalObjects=next.externalObjects.map(old=>old.id===object.id?object:old);}))
   status(snap?'Soporte colocado bajo el tramo.':'Elemento externo actualizado.');
 }
@@ -967,7 +972,7 @@ $('annotation-place').onclick=()=>{setWeldMode(false);if(selectedAnnotationId){c
 $('annotation-list').onchange=()=>{selectedAnnotationId=$('annotation-list').value;const a=(design.annotations||[]).find(a=>a.id===selectedAnnotationId);if(!a)return;for(const [id,key] of [['annotation-number','number'],['annotation-text','text'],['annotation-style','style'],['annotation-color','color'],['annotation-x','offsetX'],['annotation-y','offsetY']])$(id).value=a[key];refreshDetailUI();};
 $('annotation-delete').onclick=()=>mutate(d=>{d.annotations=d.annotations.filter(a=>a.id!==selectedAnnotationId);});
 for(const id of ['annotation-number','annotation-text','annotation-style','annotation-color','annotation-x','annotation-y']){$(id).addEventListener('input',()=>{clearTimeout(detailTimer);detailTimer=setTimeout(updateAnnotation,160);});$(id).addEventListener('change',()=>{clearTimeout(detailTimer);updateAnnotation();});}
-function guard(fn){return async()=>{try{await fn();}catch(e){status(e.message,true);}};}
+function guard(fn){return async(...args)=>{try{await fn(...args);}catch(e){status(e.message,true);}};}
 let liveTimer=null,liveUndoTimer=null,liveSelection=null;
 function setWeldMode(on){weldMode=on;$('weld-mode').classList.toggle('active',on);$('weld-mode').textContent=on?'Cancelar elección de soldadura':'Elegir punto de soldadura en el dibujo';canvas.style.cursor=on?'crosshair':'';}
 function deleteWeld(join){try{if(!updateSelected())return;const output=removeWeld(design,$('weld-list').value,catalog,join);setWeldMode(false);selected=null;setDesign(output.design);selectNode(output.id);status('Cordón '+output.weldTag+' eliminado. '+(join?'Los tramos quedaron unidos.':'Se conservan los segmentos y sus formas.'));}catch(error){status(error.message,true);}}
@@ -1051,7 +1056,41 @@ $('external-add').onclick=guard(()=>{
   status('Elemento externo agregado. Ajusta su posición o dimensiones en el panel.');
  }else selectedExternalId=previous;
 });
-$('external-apply').onclick=guard(()=>applyExternal());
+$('external-apply').hidden=true;
+let supportEditTimer;
+const seatFields=['external-pipe','external-fraction','support-reference','support-distance'];
+function updateExternalField(field){
+ const snap=seatFields.includes(field.id);
+ if(field.id==='external-fraction')$('support-reference').value='fraction';
+ if(field.id==='support-distance' && $('support-reference').value==='fraction')$('support-reference').value='start';
+ if(field.id==='support-reference'){
+  const pipe=result.nodes.find(n=>n.id===$('external-pipe').value);
+  if(pipe){
+   const mm=pipe.length*Number($('external-fraction').value)/100;
+   $('support-distance').value=field.value==='end'?pipe.length-mm:mm;
+  }
+ }
+ applyExternal(snap);
+}
+$('external-fields').addEventListener('input',event=>{
+ const field=event.target;
+ if(!field.matches('input:not([type=checkbox])'))return;
+ clearTimeout(supportEditTimer);
+ if(!field.value.trim()||!field.validity.valid)return;
+ const id=selectedExternalId;
+ supportEditTimer=setTimeout(guard(()=>{
+  if(id===selectedExternalId && document.activeElement===field)updateExternalField(field);
+ }),300);
+});
+$('external-fields').addEventListener('change',guard(event=>{
+ const field=event.target;
+ if(!field.matches('input,select'))return;
+ clearTimeout(supportEditTimer);
+ if(field.type!=='checkbox' && (!field.value.trim()||!field.validity.valid)){
+  externalFormObject=null;refreshExternalUI();status('Valor inválido. Se conserva el valor anterior.',true);return;
+ }
+ updateExternalField(field);
+}));
 $('external-snap').onclick=guard(()=>applyExternal(true));
 $('external-remove').onclick=()=>{
  if(!selectedExternalId)return;
