@@ -17,6 +17,7 @@ export function splitPipe(design,id,distance,catalog,newId){
  c.lengthMM=distance;c.pipeCurveDeg=(c.pipeCurveDeg||0)*distance/oldLength;c.outletEnd='welded';c.segmentBase=base;c.segmentGroup=group;
  for(const child of d.components){if(child.parentPort===id+':out')child.parentPort=newId+':out';if(child.parentPort===id+':tap'&&child.tapOffsetMM>=distance){child.parentPort=newId+':tap';child.tapOffsetMM-=distance;}}
  for(const repair of d.repairs||[])if(repair.hostId===id&&repair.startMM>=distance){repair.hostId=newId;repair.startMM-=distance;}
+ for(const support of d.externalObjects||[])if(support.kind==='support'&&support.seatPipe===id){if(support.seatMM>=distance){support.seatPipe=newId;support.seatMM-=distance;}support.seatDistanceMM=support.seatReference==='end'?(support.seatPipe===newId?second.lengthMM:c.lengthMM)-support.seatMM:support.seatMM;}
  d.components.splice(d.components.indexOf(c)+1,0,second);d.components=sortComponents(d,catalog).components;
  let index=0;for(const part of d.components.filter(p=>p.segmentGroup===group))part.tag=base+'-'+String(++index).padStart(2,'0');
  // El primer cálculo usa las marcas antiguas solo como datos, luego se reproyectan.
@@ -41,6 +42,7 @@ export function removeWeld(design,id,catalog,join=true){
  for(const child of d.components){if(child.parentPort===b.id+':out')child.parentPort=a.id+':out';if(child.parentPort===b.id+':tap'){child.parentPort=a.id+':tap';child.tapOffsetMM+=offset;}}
  for(const repair of d.repairs||[])if(repair.hostId===b.id){repair.hostId=a.id;repair.startMM+=offset;}
  for(const annotation of d.annotations||[])if(points.has(annotation.id))annotation.hostId=a.id;
+ for(const support of d.externalObjects||[])if(support.kind==='support'&&[a.id,b.id].includes(support.seatPipe)){if(support.seatPipe===b.id){support.seatPipe=a.id;support.seatMM+=offset;}support.seatDistanceMM=support.seatReference==='end'?a.lengthMM-support.seatMM:support.seatMM;}
  d.components=d.components.filter(c=>c.id!==b.id);if(d.lineColors)delete d.lineColors[b.id];
  d.components=sortComponents(d,catalog).components;
  const parts=d.components.filter(c=>c.segmentGroup&&c.segmentGroup===a.segmentGroup);for(const [i,part] of parts.entries())part.tag=parts.length===1?part.segmentBase:part.segmentBase+'-'+String(i+1).padStart(2,'0');

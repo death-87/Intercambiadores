@@ -42,6 +42,9 @@ class PipingTests(unittest.TestCase):
     def test_reemplazo_componentes(self):
         subprocess.run(['node',str(ROOT/'tests'/'replace_component.mjs')],check=True,capture_output=True,text=True)
 
+    def test_soportes_anclados(self):
+        subprocess.run(['node',str(ROOT/'tests'/'support_anchor.mjs')],check=True,capture_output=True,text=True)
+
     def test_catalogo_compartido(self):
         self.assertEqual(len(CATALOGO['items']),17)
         self.assertEqual(MEDIDAS[2]['odMM'],60.3)

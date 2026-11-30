@@ -1,3 +1,4 @@
+import {seatedSupport,followLockedSupports} from './support_anchor.mjs';
 import {createRuler} from './ruler.mjs';
 import {EXTERNAL_TYPES,supportPosition,supportLocked} from './external.mjs';
 import {drawExternalObject} from './external_view.mjs';
@@ -50,7 +51,7 @@ let lastBackupAt=null,lastBackupFile='',pendingCloud=null,lastProjectAck=null;fu
   : 'Respaldo JSON preparado · '+lastBackupAt+' · '+lastBackupFile;
 }
 function persist(){backupInfo();design.updatedAt=new Date().toISOString();try{if(!serverArgs.owner_exports)localStorage.setItem(STORAGE,JSON.stringify(design));storageWarning='';}catch{storageWarning='El respaldo automático rápido no está disponible. Usa Guardar proyecto o descarga una copia JSON.';status(storageWarning,true);}notify();}
-function setDesign(next,record=true,reframe=false){const wasEmpty=!design.components.length&&!design.equipments?.length;validateDesign(next,catalog);for(const e of next.equipments||[])validateAsset(e.asset);const layout=compute(next,catalog);if(record){undo.push(structuredClone(design));if(undo.length>30)undo.shift();redo=[];}design=next;result=layout;selected=design.components.some(c=>c.id===selected)?selected:null;if(!result.freePorts.some(p=>p.id===activePort))activePort=result.freePorts.at(-1)?.id||'';refresh();persist();renderModel();if(reframe||(wasEmpty&&(design.components.length||design.equipments?.length)))fit('current');}
+function setDesign(next,record=true,reframe=false){const wasEmpty=!design.components.length&&!design.equipments?.length;validateDesign(next,catalog);for(const e of next.equipments||[])validateAsset(e.asset);const layout=compute(next,catalog);followLockedSupports(next,result,layout);if(record){undo.push(structuredClone(design));if(undo.length>30)undo.shift();redo=[];}design=next;result=layout;selected=design.components.some(c=>c.id===selected)?selected:null;if(!result.freePorts.some(p=>p.id===activePort))activePort=result.freePorts.at(-1)?.id||'';refresh();persist();renderModel();if(reframe||(wasEmpty&&(design.components.length||design.equipments?.length)))fit('current');}
 function mutate(fn){try{const next=structuredClone(design);fn(next);setDesign(next);return true;}catch(e){status(e.message,true);return false;}}
 function exportFile(name,content,mime){const url=URL.createObjectURL(new Blob([content],{type:mime})),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 function filename(){return (design.title||'Piping').replace(/[^\p{L}\p{N}_.-]+/gu,'_').slice(0,100);}
@@ -161,7 +162,7 @@ function externalNumber(id){
 }
 
 function refreshExternalUI(){
- const locked=design.supportsLocked===true;$('supports-lock').checked=locked;$('supports-lock-toggle').textContent=locked?'🔒 Desbloquear soportes':'Bloquear soportes';$('supports-lock-toggle').setAttribute('aria-pressed',String(locked));document.querySelector('[data-distribute-supports]')?.toggleAttribute('disabled',locked);$('supports-lock-info').textContent=locked?'Soportes bloqueados: no se seleccionan en el dibujo ni se pueden mover, redimensionar o eliminar. Puedes seguir editando las líneas y curvas.':'Soportes desbloqueados: puedes editar su posición, dimensiones y orientación.';$('external-add').disabled=locked&&$('external-kind').value==='support';
+ const locked=design.supportsLocked===true;$('supports-lock').checked=locked;$('supports-lock-toggle').textContent=locked?'🔒 Desbloquear soportes':'Bloquear soportes';$('supports-lock-toggle').setAttribute('aria-pressed',String(locked));document.querySelector('[data-distribute-supports]')?.toggleAttribute('disabled',locked);$('supports-lock-info').textContent=locked?'Soportes anclados: acompañan al tramo asignado y conservan la distancia desde su referencia. No se editan por separado. Los soportes sin tramo asignado permanecen en su posición.':'Soportes desbloqueados: puedes editar su posición, dimensiones y orientación.';$('external-add').disabled=locked&&$('external-kind').value==='support';
  const objects=design.externalObjects||[];
  const active=objects.find(object=>object.id===selectedExternalId);
  $('external-select').replaceChildren(new Option('Seleccionar elemento',''),...objects.map(object=>new Option(object.tag+' · '+EXTERNAL_TYPES[object.kind],object.id)));
@@ -204,17 +205,6 @@ function refreshExternalUI(){
  }
 }
 
-function seatedSupport(object,pipe,mm,reference='start'){
- const {axis}=pipeFrame(pipe,mm);
- const along=new THREE.Vector3(...axis).normalize();
- const across=new THREE.Vector3(-along.y,along.x,0).normalize();
- const up=along.clone().cross(across);
- const angles=new THREE.Euler().setFromRotationMatrix(new THREE.Matrix4().makeBasis(along,across,up));
- const rotation=[angles.x,angles.y,angles.z].map(v=>v*180/Math.PI);
- const wall=Math.min(5,object.a/8,object.height/4);
- return {seatPipe:pipe.id,seatMM:mm,seatOD:pipe.odMM,seatReference:reference,rotation,
-  position:supportPosition(pipe,mm/pipe.length,object.height+wall,rotation)};
-}
 function applyExternal(snap=false){
  const active=(design.externalObjects||[]).find(object=>object.id===selectedExternalId);
  if(!active)return;
@@ -1138,7 +1128,7 @@ function openProjectDialog(){
  $('project-status').textContent='';
  $('project-dialog').showModal();
 }
-function toggleSupportLock(){mutate(d=>{d.supportsLocked=!d.supportsLocked;});status(design.supportsLocked?'Todos los soportes están bloqueados. Puedes editar el piping.':'Soportes desbloqueados.');}
+function toggleSupportLock(){mutate(d=>{d.supportsLocked=!d.supportsLocked;});status(design.supportsLocked?'Soportes anclados a sus tramos. Acompañan los cambios del piping conservando su distancia. Los que no tienen tramo asignado permanecen fijos.':'Soportes desbloqueados.');}
 $('supports-lock-toggle').onclick=toggleSupportLock;$('supports-lock').onchange=toggleSupportLock;$('external-kind').onchange=refreshExternalUI;
 $('external-select').onchange=()=>{
  selectedExternalId=$('external-select').value||null;
@@ -1327,7 +1317,7 @@ $('png').onclick=guard(async()=>{const data=await capture();const a=document.cre
 $('pdf').onclick=guard(async()=>{if(!design.components.length&&!(design.equipments||[]).length&&!(design.externalObjects||[]).length)throw Error('Agrega un componente, equipo o elemento externo antes de exportar.');status('Preparando isométrico y materiales…');notify('export_pdf',{image:await capture()});status('Captura lista. Descarga el PDF debajo del editor.');});
 window.addEventListener('message',e=>{if(e.data.type!=='streamlit:render')return;const ownerBefore=serverArgs.owner_exports;serverArgs=e.data.args||{};$('project-save').hidden=!serverArgs.owner_exports;if(ownerBefore!==serverArgs.owner_exports)backupInfo();$('export-menu').hidden=!serverArgs.owner_exports||!renderer;$('project-open').hidden=true;const initialize=!loaded||loadToken!==serverArgs.load_token;loadToken=serverArgs.load_token;loaded=true;
  try{if(serverArgs.project_ack&&serverArgs.project_ack.eventId!==lastProjectAck){const ack=serverArgs.project_ack;lastProjectAck=ack.eventId;if(ack.ok&&pendingCloud?.eventId===ack.eventId){const dirty=pendingCloud&&JSON.stringify(design)!==pendingCloud.snapshot;if(!dirty)lastBackupAt=new Date().toLocaleString('es-CL');$('project-status').textContent=(ack.overwrite?'Archivo actualizado en R2: ':'Copia guardada en R2: ')+ack.project.name+(dirty?'. Hay cambios posteriores pendientes.':'.');$('backup-info').textContent=$('project-status').textContent;}else if(!ack.ok)$('project-status').textContent='No se pudo confirmar el guardado: '+ack.error;pendingCloud=null;syncCloudButtons();}if(initialize){selectedExternalId=null;externalFormObject=null;if($('project-dialog').open)$('project-dialog').close();pendingCloud=null;let initial=serverArgs.initial_data||blankDesign();if(!serverArgs.imported&&!serverArgs.owner_exports){try{const saved=JSON.parse(localStorage.getItem(STORAGE));if(saved?.version===1&&(!initial.components.length||saved.updatedAt>initial.updatedAt))initial=saved;}catch{}}
- validateDesign(initial,catalog);for(const e of initial.equipments||[])validateAsset(e.asset);design=structuredClone(initial);result=compute(design,catalog);activePort=result.freePorts.at(-1)?.id||'';selected=null;renderModel();fit('iso');refresh();$('nps').value=2;defaults();notify();status(serverArgs.owner_exports?'Diseño listo. Guarda una copia en R2 o descarga el JSON.':'Diseño listo. Descarga el JSON para conservar una copia.');}
+ validateDesign(initial,catalog);for(const e of initial.equipments||[])validateAsset(e.asset);design=structuredClone(initial);result=compute(design,catalog);followLockedSupports(design,result,result);activePort=result.freePorts.at(-1)?.id||'';selected=null;renderModel();fit('iso');refresh();$('nps').value=2;defaults();notify();status(serverArgs.owner_exports?'Diseño listo. Guarda una copia en R2 o descarga el JSON.':'Diseño listo. Descarga el JSON para conservar una copia.');}
  if(serverArgs.equipment_import&&serverArgs.equipment_import_token!==design.equipmentImportToken){const token=serverArgs.equipment_import_token,e=serverArgs.equipment_import;const ok=mutate(d=>{d.equipments ||= [];const i=d.equipments.findIndex(old=>old.id===e.id);if(i>=0)d.equipments[i]={...e,position:d.equipments[i].position,rotationDeg:d.equipments[i].rotationDeg};else d.equipments.push(e);d.equipmentImportToken=token;});if(ok){notify('equipment_applied',{equipmentApplied:token});status('Equipo incorporado. Elige una boquilla para continuar el piping.');}else notify('equipment_error',{equipmentApplied:token});}
  else if(serverArgs.equipment_import_token&&serverArgs.equipment_import_token===design.equipmentImportToken)notify('equipment_applied',{equipmentApplied:design.equipmentImportToken});
  }catch(err){status(err.message,true);}
