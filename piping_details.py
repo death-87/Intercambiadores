@@ -2,7 +2,7 @@
 import math
 import re
 
-REPAIRS={'type_b':'Camisa Tipo B · soldada','patch':'Parche soldado'}
+REPAIRS={'type_b':'Camisa Tipo B · soldada','patch':'Parche soldado','wrap':'Cinta protectora'}
 COLORS={'#c74336','#276caa','#16846a','#d28a24'}
 
 
