@@ -1326,8 +1326,23 @@ for(const id of ['new','example','project-open','load','save','png','pdf']){
 }
 $('labels').onclick=()=>{labelsVisible=!labelsVisible;labelsGroup.visible=labelsVisible;$('labels').textContent=labelsVisible?'Ocultar TAG':'Mostrar TAG';workspace.draw();};
 $('png').onclick=guard(async()=>{const data=await capture();const a=document.createElement('a');a.href=data;a.download=filename()+'.png';a.click();});
-$('pdf').onclick=guard(async()=>{if(!design.components.length&&!(design.equipments||[]).length&&!(design.externalObjects||[]).length)throw Error('Agrega un componente, equipo o elemento externo antes de exportar.');status('Preparando isométrico y materiales…');notify('export_pdf',{image:await capture(),pdfLayout:$('pdf-layout').value,supportDimensions:$('support-dimensions').checked});status('Captura lista. Descarga el PDF debajo del editor.');});
-window.addEventListener('message',e=>{if(e.data.type!=='streamlit:render')return;const ownerBefore=serverArgs.owner_exports;serverArgs=e.data.args||{};$('project-save').hidden=!serverArgs.owner_exports;if(ownerBefore!==serverArgs.owner_exports)backupInfo();$('export-menu').hidden=!serverArgs.owner_exports||!renderer;$('project-open').hidden=true;const initialize=!loaded||loadToken!==serverArgs.load_token;loadToken=serverArgs.load_token;loaded=true;
+let pendingPdfExport = null;
+$('pdf').onclick = guard(async () => {
+ if (!design.components.length && !(design.equipments || []).length && !(design.externalObjects || []).length) {
+  throw Error('Agrega un componente, equipo o elemento externo antes de exportar.');
+ }
+ status('Preparando isométrico y materiales…');
+ const image = await capture();
+ const eventId = globalThis.crypto?.randomUUID?.() ?? String(Date.now());
+ pendingPdfExport = eventId;
+ notify('export_pdf', {eventId, image, pdfLayout: $('pdf-layout').value, supportDimensions: $('support-dimensions').checked});
+});
+window.addEventListener('message',e=>{if(e.data.type!=='streamlit:render')return;const ownerBefore=serverArgs.owner_exports;serverArgs=e.data.args||{};$('project-save').hidden=!serverArgs.owner_exports;if(ownerBefore!==serverArgs.owner_exports)backupInfo();$('export-menu').hidden=!serverArgs.owner_exports||!renderer;$('project-open').hidden=true;const pdfAck = serverArgs.pdf_ack;
+ if (pendingPdfExport && pdfAck?.id === pendingPdfExport) {
+  pendingPdfExport = null;
+  status(pdfAck.ok ? 'PDF listo. El botón de descarga está justo debajo del editor.' : pdfAck.error, !pdfAck.ok);
+ }
+ const initialize=!loaded||loadToken!==serverArgs.load_token;loadToken=serverArgs.load_token;loaded=true;
  try{if(serverArgs.project_ack&&serverArgs.project_ack.eventId!==lastProjectAck){const ack=serverArgs.project_ack;lastProjectAck=ack.eventId;if(ack.ok&&pendingCloud?.eventId===ack.eventId){const dirty=pendingCloud&&JSON.stringify(design)!==pendingCloud.snapshot;if(!dirty)lastBackupAt=new Date().toLocaleString('es-CL');$('project-status').textContent=(ack.overwrite?'Archivo actualizado en R2: ':'Copia guardada en R2: ')+ack.project.name+(dirty?'. Hay cambios posteriores pendientes.':'.');$('backup-info').textContent=$('project-status').textContent;}else if(!ack.ok)$('project-status').textContent='No se pudo confirmar el guardado: '+ack.error;pendingCloud=null;syncCloudButtons();}if(initialize){selectedExternalId=null;externalFormObject=null;if($('project-dialog').open)$('project-dialog').close();pendingCloud=null;let initial=serverArgs.initial_data||blankDesign();if(!serverArgs.imported&&!serverArgs.owner_exports){try{const saved=JSON.parse(localStorage.getItem(STORAGE));if(saved?.version===1&&(!initial.components.length||saved.updatedAt>initial.updatedAt))initial=saved;}catch{}}
  validateDesign(initial,catalog);for(const e of initial.equipments||[])validateAsset(e.asset);design=structuredClone(initial);result=compute(design,catalog);followLockedSupports(design,result,result);activePort=result.freePorts.at(-1)?.id||'';selected=null;renderModel();fit('iso');refresh();$('nps').value=2;defaults();notify();status(serverArgs.owner_exports?'Diseño listo. Guarda una copia en R2 o descarga el JSON.':'Diseño listo. Descarga el JSON para conservar una copia.');}
  if(serverArgs.equipment_import&&serverArgs.equipment_import_token!==design.equipmentImportToken){const token=serverArgs.equipment_import_token,e=serverArgs.equipment_import;const ok=mutate(d=>{d.equipments ||= [];const i=d.equipments.findIndex(old=>old.id===e.id);if(i>=0)d.equipments[i]={...e,position:d.equipments[i].position,rotationDeg:d.equipments[i].rotationDeg};else d.equipments.push(e);d.equipmentImportToken=token;});if(ok){notify('equipment_applied',{equipmentApplied:token});status('Equipo incorporado. Elige una boquilla para continuar el piping.');}else notify('equipment_error',{equipmentApplied:token});}

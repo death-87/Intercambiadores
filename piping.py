@@ -15,7 +15,7 @@ from reportlab.lib import colors
 from reportlab.lib.pagesizes import landscape,A4
 from reportlab.lib.styles import getSampleStyleSheet,ParagraphStyle
 from reportlab.lib.units import mm
-from reportlab.platypus import SimpleDocTemplate,Paragraph,Spacer,Image,Table,TableStyle,PageBreak
+from reportlab.platypus import SimpleDocTemplate,Paragraph,Spacer,Image,Table,TableStyle,PageBreak,LayoutError
 from reportlab.lib.utils import ImageReader
 from piping_core import validar_piping,materiales_piping
 from visor_piping import declarar_piping
@@ -131,8 +131,10 @@ def mostrar_piping(validar_equipo=None):
                 design=validar_piping(json.loads(raw));st.session_state.pop('jn_r2_target', None);st.session_state['jn_piping_design']=design;st.session_state['jn_piping_import_sequence']=st.session_state.get('jn_piping_import_sequence',0)+1;st.session_state['jn_piping_load_token']=hashlib.sha256(raw).hexdigest()+':'+str(st.session_state['jn_piping_import_sequence']);st.session_state['jn_piping_imported']=True
             except (ValueError,TypeError,KeyError) as e:st.error(str(e))
     target = st.session_state.get('jn_r2_target') if project_authorized else None
-    value=declarar_piping()(initial_data=st.session_state.get('jn_piping_design'),load_token=st.session_state['jn_piping_load_token'],imported=st.session_state.get('jn_piping_imported',False),equipment_import=st.session_state.get('jn_piping_pending_equipment'),equipment_import_token=st.session_state.get('jn_piping_equipment_import_token'),project_cloud_ready=project_authorized, owner_exports=project_authorized, project_target={'name': target['name'], 'designId': target['design_id']} if target else None,project_ack=st.session_state.get('jn_project_ack'),height=720,key='jn_piping_editor',default=None)
+    value=declarar_piping()(initial_data=st.session_state.get('jn_piping_design'),load_token=st.session_state['jn_piping_load_token'],imported=st.session_state.get('jn_piping_imported',False),equipment_import=st.session_state.get('jn_piping_pending_equipment'),equipment_import_token=st.session_state.get('jn_piping_equipment_import_token'),project_cloud_ready=project_authorized, owner_exports=project_authorized, project_target={'name': target['name'], 'designId': target['design_id']} if target else None,project_ack=st.session_state.get('jn_project_ack'),pdf_ack=st.session_state.get('jn_piping_pdf_ack'),height=720,key='jn_piping_editor',default=None)
     st.session_state['jn_piping_imported']=False
+    download_area = st.empty()
+    export_error = None
     if isinstance(value,dict) and value.get('token') == st.session_state['jn_piping_load_token'] and value.get('action') in ('update','export_pdf','equipment_applied','equipment_error','edit_equipment','save_project'):
         try:
             design=validar_piping(value.get('design'));st.session_state['jn_piping_design']=design
@@ -171,7 +173,24 @@ def mostrar_piping(validar_equipo=None):
                 fingerprint=hashlib.sha256(json.dumps(design,sort_keys=True).encode()+content+json.dumps([layout,dimensions]).encode()).hexdigest()
                 if st.session_state.get('jn_piping_capture_fingerprint')!=fingerprint:
                     st.session_state['jn_piping_pdf']=(hashlib.sha256(json.dumps(design,sort_keys=True).encode()).hexdigest(),pdf_piping(design,content,layout,dimensions));st.session_state['jn_piping_capture_fingerprint']=fingerprint
-        except (ValueError,TypeError,KeyError) as e:st.error('No se pudo procesar el diseño: '+str(e))
+        except (ValueError, TypeError, KeyError, OSError, LayoutError) as error:
+            message = str(error)
+            if value['action'] == 'export_pdf':
+                export_error = 'No se pudo generar el PDF: ' + message
+                download_area.error(export_error)
+            else:
+                st.error('No se pudo procesar el diseño: ' + message)
+        if value['action'] == 'export_pdf':
+            pdf_ack = {
+                'id': value.get('eventId'),
+                'ok': project_authorized and not export_error,
+                'error': None if project_authorized and not export_error else (
+                    export_error or 'Inicia sesión como propietario para exportar el PDF.'
+                ),
+            }
+            if st.session_state.get('jn_piping_pdf_ack') != pdf_ack:
+                st.session_state['jn_piping_pdf_ack'] = pdf_ack
+                st.rerun()
     design=st.session_state.get('jn_piping_design')
     if design:
         for equipment in design.get('equipments',[]):
@@ -200,12 +219,11 @@ def mostrar_piping(validar_equipo=None):
                         'Descargar materiales CSV', frame.to_csv(index=False).encode('utf-8-sig'),
                         name+'_materiales.csv','text/csv',key='jn_piping_csv',
                     )
-                prepared=st.session_state.get('jn_piping_pdf')
-                digest=hashlib.sha256(json.dumps(design,sort_keys=True).encode()).hexdigest()
-                if prepared and prepared[0]==digest:
-                    st.download_button(
-                        'Descargar isométrico PDF',prepared[1],name+'.pdf','application/pdf',
-                        key='jn_piping_download_pdf',type='primary',
-                    )
-                else:
-                    st.caption('Genera el PDF desde Exportar → Isométrico PDF en el editor.')
+        if project_authorized:
+            prepared = st.session_state.get('jn_piping_pdf')
+            digest = hashlib.sha256(json.dumps(design, sort_keys=True).encode()).hexdigest()
+            if prepared and prepared[0] == digest and not export_error:
+                download_area.download_button(
+                    'Descargar isométrico PDF', prepared[1], name + '.pdf', 'application/pdf',
+                    key='jn_piping_download_pdf', type='primary',
+                )
