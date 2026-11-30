@@ -133,3 +133,17 @@ Selecciona una pieza en el dibujo o listado. En **Reemplazar componente seleccio
 Se conserva la identificación interna, el TAG, la conexión de entrada y los componentes enlazados a las bocas compatibles. En **sockolet → poncho**, se conserva la posición y orientación del ramal, su diámetro y su continuación; se calculan dimensiones iniciales de placa que caben en el tubo disponible. Las dimensiones del poncho siguen siendo editables. Los cambios entre otras piezas pueden desplazar la continuación según la geometría del nuevo componente.
 
 No se desconectan ramales ni se cambia de línea principal automáticamente: por ejemplo, una tee con una derivación ocupada no se puede sustituir por un codo, ni una conexión sobre un tubo se puede convertir en un accesorio en línea. Si no resulta compatible, aparece el motivo y el proyecto queda intacto. El reemplazo admite **Deshacer / Rehacer** y se conserva en el proyecto guardado.
+
+
+## Regla de medición lineal
+
+Pulsa **Regla** en la barra del visor y marca dos puntos del modelo. Muestra distancia recta 3D en mm y metros y diferencias firmadas X/Y/Z; no mide el recorrido desarrollado de curvas. **Ajustar a conexiones cercanas** selecciona el centro exacto de una conexión próxima al cursor; desactívalo para elegir puntos de superficie.
+
+Un tercer clic empieza otra medición. **Esc** o el botón Regla salen del modo de selección manteniendo el resultado visible; **Borrar medición** lo elimina. La medida es temporal, no se guarda con el proyecto y se borra al actualizar el modelo para evitar referencias obsoletas. La línea, puntos y rótulo se incluyen si capturas una imagen mientras hay una medida visible.
+
+
+## Bloquear todos los soportes
+
+Pulsa **Bloquear soportes** en la barra del visor o marca **Bloquear todos los soportes** en Elementos externos. Los soportes permanecen visibles y fijos mientras editas curvas y tramos; el clic del dibujo los ignora para facilitar la selección del piping. Sus campos de posición, giro y dimensiones y los botones de aplicar, colocar bajo el tramo y eliminar quedan deshabilitados. Tampoco se agregan nuevos soportes durante el bloqueo. Los estanques continúan editables.
+
+**Desbloquear soportes** vuelve a habilitar su edición. El estado se incluye en el proyecto guardado y se restaura al abrirlo; los proyectos anteriores empiezan desbloqueados. El bloqueo puede deshacerse o rehacerse. Los soportes son elementos de referencia independientes: bloquearlos no impone puntos fijos al trazado de las tuberías.

@@ -1,4 +1,5 @@
-import {EXTERNAL_TYPES,supportPosition} from './external.mjs';
+import {createRuler} from './ruler.mjs';
+import {EXTERNAL_TYPES,supportPosition,supportLocked} from './external.mjs';
 import {drawExternalObject} from './external_view.mjs';
 import {replaceComponent,REPLACEMENTS} from './replace_component.mjs';
 import {drawPoncho as drawPonchoGeometry} from './poncho_view.mjs';
@@ -160,11 +161,12 @@ function externalNumber(id){
 }
 
 function refreshExternalUI(){
+ const locked=design.supportsLocked===true;$('supports-lock').checked=locked;$('supports-lock-toggle').textContent=locked?'🔒 Desbloquear soportes':'Bloquear soportes';$('supports-lock-toggle').setAttribute('aria-pressed',String(locked));document.querySelector('[data-distribute-supports]')?.toggleAttribute('disabled',locked);$('supports-lock-info').textContent=locked?'Soportes bloqueados: no se seleccionan en el dibujo ni se pueden mover, redimensionar o eliminar. Puedes seguir editando las líneas y curvas.':'Soportes desbloqueados: puedes editar su posición, dimensiones y orientación.';$('external-add').disabled=locked&&$('external-kind').value==='support';
  const objects=design.externalObjects||[];
  const active=objects.find(object=>object.id===selectedExternalId);
  $('external-select').replaceChildren(new Option('Seleccionar elemento',''),...objects.map(object=>new Option(object.tag+' · '+EXTERNAL_TYPES[object.kind],object.id)));
  $('external-select').value=active?.id||'';
- $('external-fields').hidden=!active;
+ $('external-fields').hidden=!active;const frozen=supportLocked(design,active);for(const field of $('external-fields').querySelectorAll('input,select,button'))field.disabled=frozen;
  if(!active){externalFormObject=null;return;}
  const tank=active.kind==='tank';
  $('external-seat').hidden=tank;
@@ -175,7 +177,7 @@ function refreshExternalUI(){
  $('external-pipe').replaceChildren(...pipes.map(pipe=>new Option(pipe.tag,pipe.id)));
  if(pipes.some(pipe=>pipe.id===previous))$('external-pipe').value=previous;
  else if(pipes.some(pipe=>pipe.id===selected))$('external-pipe').value=selected;
- $('external-snap').disabled=!pipes.length;
+ $('external-snap').disabled=frozen||!pipes.length;
  const serialized=JSON.stringify(active);
  if(externalFormObject===serialized)return;
  externalFormObject=serialized;
@@ -216,6 +218,7 @@ function seatedSupport(object,pipe,mm,reference='start'){
 function applyExternal(snap=false){
  const active=(design.externalObjects||[]).find(object=>object.id===selectedExternalId);
  if(!active)return;
+ if(supportLocked(design,active))throw Error('Desbloquea los soportes antes de modificarlos.');
  const axes=['x','y','z'];
  const object={...active,tag:$('external-tag').value.trim(),
   a:externalNumber('external-a'),b:externalNumber('external-b'),height:externalNumber('external-height'),
@@ -762,6 +765,7 @@ function colorPipeGroup(group,color,valveBodyOnly=false){
  });
 }
 function renderModel(){
+ ruler.clear();$('ruler-result').textContent='Modelo actualizado. Marca el primer punto.';if(!rulerActive)$('ruler-panel').hidden=true;
  if(!renderer){workspace.draw();return;}
  const lineRoots=componentLineRoots();
  const componentsById=new Map(design.components.map(c=>[c.id,c]));
@@ -881,6 +885,19 @@ function resize(){
 }
 new ResizeObserver(resize).observe(wrap);
 new ResizeObserver(height).observe(document.body);
+const ruler=createRuler(scene);let rulerActive=false;
+function setRulerActive(on){rulerActive=on;$('ruler-toggle').setAttribute('aria-pressed',String(on));$('ruler-toggle').classList.toggle('primary',on);$('ruler-panel').hidden=!on&&!ruler.getPoints().length;canvas.style.cursor=on?'crosshair':'';}
+$('ruler-toggle').onclick=()=>{if(!rulerActive){if(!renderer){status('La regla 3D requiere WebGL.',true);return;}$('view-3d').click();marking=false;setWeldMode(false);$('annotation-place').textContent='Elegir punto para nueva marca';}setRulerActive(!rulerActive);};
+$('ruler-clear').onclick=()=>{ruler.clear();$('ruler-result').textContent='Marca el primer punto sobre el modelo.';if(!rulerActive)$('ruler-panel').hidden=true;};
+window.addEventListener('keydown',event=>{if(event.key==='Escape'&&rulerActive)setRulerActive(false);});
+function measureAt(x,y,rect){
+ pickPointer.set(x/rect.width*2-1,1-y/rect.height*2);pickRay.setFromCamera(pickPointer,camera);let point=null,snapped='';
+ if($('ruler-snap').checked){let best=13;for(const port of result.ports.values()){if(port.endType==='run'||port.id==='origin')continue;const p=v(port.position).project(camera);if(p.z< -1||p.z>1)continue;const distance=Math.hypot((p.x+1)*rect.width/2-x,(1-p.y)*rect.height/2-y);if(distance<best){best=distance;point=port.position;snapped=port.label;}}}
+ if(!point){const hit=pickRay.intersectObject(model,true).find(h=>{for(let o=h.object;o;o=o.parent)if(!o.visible)return false;return h.object.isMesh;});if(hit)point=hit.point.toArray();}
+ if(!point){status('Regla: elige un punto sobre el modelo o una conexión.',true);return;}
+ const d=ruler.addPoint(point),fmt=n=>n.toLocaleString('es-CL',{maximumFractionDigits:1});$('ruler-result').textContent=d?'Distancia: '+fmt(d.length)+' mm ('+(d.length/1000).toLocaleString('es-CL',{maximumFractionDigits:3})+' m). ΔX '+fmt(d.delta[0])+' · ΔY '+fmt(d.delta[1])+' · ΔZ '+fmt(d.delta[2])+' mm.':'Primer punto marcado'+(snapped?' en '+snapped:' sobre la superficie')+'. Marca el segundo punto.';ruler.resize(camera,renderer);
+}
+
 const pickRay=new THREE.Raycaster(),pickPointer=new THREE.Vector2();
 let clickStart=null;
 let supportDrag=null;
@@ -890,7 +907,7 @@ function pointerRay(e,dx=0,dy=0){
  pickRay.setFromCamera(pickPointer,camera);
 }
 canvas.addEventListener('pointerdown',e=>{
- if(!e.isPrimary||e.button!==0||marking||weldMode)return;
+ if(!e.isPrimary||e.button!==0||marking||weldMode||rulerActive||design.supportsLocked)return;
  pointerRay(e);
  let group=pickRay.intersectObjects([pipeModel,externalGroup,equipmentModel],true)[0]?.object;
  while(group&&!group.userData.externalId)group=group.parent;
@@ -956,6 +973,7 @@ canvas.addEventListener('pointerup',event=>{
  camera.updateMatrixWorld();
  model.updateMatrixWorld(true);
  portsGroup.updateMatrixWorld(true);
+ if(rulerActive){measureAt(x,y,rect);return;}
  if(weldMode){pickPointer.set(x/rect.width*2-1,1-y/rect.height*2);pickRay.setFromCamera(pickPointer,camera);const hits=pickRay.intersectObject(pipeModel,true);let chosen=null;for(const h of hits){let g=h.object;while(g&&!g.userData.id)g=g.parent;const n=result.nodes.find(n=>n.id===g?.userData.id);if(n?.kind==='pipe'){chosen={node:n,point:h.point.toArray()};break;}}if(!chosen){status('Haz clic sobre la superficie de un tramo de tubo.',true);return;}try{if(!updateSelected())return;const output=splitPipe(design,chosen.node.id,pipeDistance(chosen.node,chosen.point),catalog,'c'+uid().slice(0,24));selected=null;setDesign(output.design);selectNode(output.newId);setWeldMode(false);status('Soldadura '+output.weldTag+' creada. Segmentos identificados; conexiones conservadas.');}catch(error){status(error.message,true);}return;}
  if(marking){pickPointer.set(x/rect.width*2-1,1-y/rect.height*2);pickRay.setFromCamera(pickPointer,camera);placeAnnotation(pickRay);return;}
  function hitAt(px,py,includePorts){
@@ -965,7 +983,7 @@ canvas.addEventListener('pointerup',event=>{
   const objects=includePorts?[model,portsGroup]:[model];
   return pickRay.intersectObjects(objects,true).find(hit=>{
    if(!hit.object.isMesh)return false;
-   for(let object=hit.object;object;object=object.parent)if(!object.visible)return false;
+   for(let object=hit.object;object;object=object.parent){if(!object.visible)return false;if(object.userData.externalId&&supportLocked(design,(design.externalObjects||[]).find(x=>x.id===object.userData.externalId)))return false;}
    return true;
   })||null;
  }
@@ -1004,7 +1022,7 @@ async function capture(){
  for(const sprite of labelSprites)sprite.material.color.setHex(0x1b3446);
  capturing=true;controls.enabled=false;
  try{
-  portsGroup.visible=false;grid.visible=false;axes.visible=false;if(box)box.visible=false;scene.background=new THREE.Color(0xffffff);renderer.setPixelRatio(1);renderer.setSize(1600,900,false);fit('iso',1600/900);arrangeLabels();arrangeAnnotations(annotationsGroup,design,result,camera,renderer,true);renderer.render(scene,camera);return renderer.domElement.toDataURL('image/png');
+  portsGroup.visible=false;grid.visible=false;axes.visible=false;if(box)box.visible=false;scene.background=new THREE.Color(0xffffff);renderer.setPixelRatio(1);renderer.setSize(1600,900,false);fit('iso',1600/900);arrangeLabels();ruler.resize(camera,renderer);arrangeAnnotations(annotationsGroup,design,result,camera,renderer,true);renderer.render(scene,camera);return renderer.domElement.toDataURL('image/png');
  }finally{
   for(const sprite of labelSprites)sprite.material.color.setHex(sprite.userData.selected?0xffc66d:0xedf2f6);
   insertionMarker.visible=insertionWasVisible;scene.background=old.bg;portsGroup.visible=true;grid.visible=true;axes.visible=true;if(box)box.visible=true;renderer.setPixelRatio(pixel);renderer.setSize(size.x,size.y,false);camera.position.copy(old.position);controls.target.copy(old.target);camera.up.copy(old.up);for(const key of ['left','right','top','bottom','zoom','near','far'])camera[key]=old[key];camera.updateProjectionMatrix();controls.enabled=true;controls.update();capturing=false;arrangeLabels();arrangeAnnotations(annotationsGroup,design,result,camera,renderer);
@@ -1055,7 +1073,7 @@ $('repair-type').addEventListener('change',()=>{
  if($('repair-type').value==='wrap' && $('repair-color').value===DEFAULT_REPAIR_COLOR)$('repair-color').value='#273342';
 });
 for(const id of ['repair-type','repair-color','repair-tag','repair-start','repair-length','repair-thickness','repair-roll','repair-coverage','repair-comment']){$(id).addEventListener('input',()=>{clearTimeout(detailTimer);detailTimer=setTimeout(updateRepair,160);});$(id).addEventListener('change',()=>{clearTimeout(detailTimer);updateRepair();refreshDetailUI();});}
-$('annotation-place').onclick=()=>{setWeldMode(false);if(selectedAnnotationId){const n=Number($('annotation-number').value);if(Number.isFinite(n))$('annotation-number').value=n+1;}selectedAnnotationId=null;marking=!marking;canvas.style.cursor=marking?'crosshair':'';$('annotation-place').textContent=marking?'Cancelar elección de punto':'Elegir punto para nueva marca';refreshDetailUI();status(marking?'Haz clic sobre el punto del dibujo que quieres señalar.':'Marcado cancelado.');};
+$('annotation-place').onclick=()=>{setRulerActive(false);setWeldMode(false);if(selectedAnnotationId){const n=Number($('annotation-number').value);if(Number.isFinite(n))$('annotation-number').value=n+1;}selectedAnnotationId=null;marking=!marking;canvas.style.cursor=marking?'crosshair':'';$('annotation-place').textContent=marking?'Cancelar elección de punto':'Elegir punto para nueva marca';refreshDetailUI();status(marking?'Haz clic sobre el punto del dibujo que quieres señalar.':'Marcado cancelado.');};
 $('annotation-list').onchange=()=>{selectedAnnotationId=$('annotation-list').value;const a=(design.annotations||[]).find(a=>a.id===selectedAnnotationId);if(!a)return;for(const [id,key] of [['annotation-number','number'],['annotation-text','text'],['annotation-style','style'],['annotation-color','color'],['annotation-x','offsetX'],['annotation-y','offsetY']])$(id).value=a[key];refreshDetailUI();};
 $('annotation-delete').onclick=()=>mutate(d=>{d.annotations=d.annotations.filter(a=>a.id!==selectedAnnotationId);});
 for(const id of ['annotation-number','annotation-text','annotation-style','annotation-color','annotation-x','annotation-y']){$(id).addEventListener('input',()=>{clearTimeout(detailTimer);detailTimer=setTimeout(updateAnnotation,160);});$(id).addEventListener('change',()=>{clearTimeout(detailTimer);updateAnnotation();});}
@@ -1064,7 +1082,7 @@ let liveTimer=null,liveUndoTimer=null,liveSelection=null;
 function setWeldMode(on){weldMode=on;$('weld-mode').classList.toggle('active',on);$('weld-mode').textContent=on?'Cancelar elección de soldadura':'Elegir punto de soldadura en el dibujo';canvas.style.cursor=on?'crosshair':'';}
 function deleteWeld(join){try{if(!updateSelected())return;const output=removeWeld(design,$('weld-list').value,catalog,join);setWeldMode(false);selected=null;setDesign(output.design);selectNode(output.id);status('Cordón '+output.weldTag+' eliminado. '+(join?'Los tramos quedaron unidos.':'Se conservan los segmentos y sus formas.'));}catch(error){status(error.message,true);}}
 $('weld-remove').onclick=()=>deleteWeld(true);$('weld-hide').onclick=()=>deleteWeld(false);
-$('weld-mode').onclick=()=>{if(!updateSelected())return;marking=false;$('annotation-place').textContent='Elegir punto para nueva marca';setWeldMode(!weldMode);status(weldMode?'Haz clic en el punto del tubo donde irá el cordón de soldadura.':'Selección de soldadura cancelada.');};
+$('weld-mode').onclick=()=>{setRulerActive(false);if(!updateSelected())return;marking=false;$('annotation-place').textContent='Elegir punto para nueva marca';setWeldMode(!weldMode);status(weldMode?'Haz clic en el punto del tubo donde irá el cordón de soldadura.':'Selección de soldadura cancelada.');};
 function updateSelected(){
  clearTimeout(liveTimer);liveTimer=null;if(!selected)return true;const current=design.components.find(c=>c.id===selected);if(!current)return true;
  const edited=form();if(JSON.stringify(current)===JSON.stringify(edited))return true;
@@ -1120,6 +1138,8 @@ function openProjectDialog(){
  $('project-status').textContent='';
  $('project-dialog').showModal();
 }
+function toggleSupportLock(){mutate(d=>{d.supportsLocked=!d.supportsLocked;});status(design.supportsLocked?'Todos los soportes están bloqueados. Puedes editar el piping.':'Soportes desbloqueados.');}
+$('supports-lock-toggle').onclick=toggleSupportLock;$('supports-lock').onchange=toggleSupportLock;$('external-kind').onchange=refreshExternalUI;
 $('external-select').onchange=()=>{
  selectedExternalId=$('external-select').value||null;
  refreshExternalUI();
@@ -1127,10 +1147,11 @@ $('external-select').onchange=()=>{
 };
 const standardSupportSize={a:200,b:400,height:100};
 const distributeSupports=document.createElement('button');
-distributeSupports.type='button';
+distributeSupports.type='button';distributeSupports.dataset.distributeSupports='';
 distributeSupports.textContent='Normalizar y distribuir todos los soportes';
 $('external-add').after(distributeSupports);
 distributeSupports.onclick=guard(()=>{
+ if(design.supportsLocked)throw Error('Desbloquea los soportes antes de distribuirlos.');
  const supports=(design.externalObjects||[]).filter(object=>object.kind==='support');
  if(!supports.length)throw Error('Agrega al menos un soporte.');
  const pipes=result.nodes.filter(node=>node.kind==='pipe'&&node.length>0);
@@ -1151,6 +1172,7 @@ distributeSupports.onclick=guard(()=>{
 });
 $('external-add').onclick=guard(()=>{
  const kind=$('external-kind').value,support=kind==='support';
+ if(support&&design.supportsLocked)throw Error('Desbloquea los soportes antes de agregar uno.');
  const id='ext'+uid(),sequence=(design.externalObjects||[]).length+1;
  const pipe=result.nodes.find(node=>node.id===selected&&node.kind==='pipe');
  const object={id,kind,tag:(support?'SOP-':'EST-')+sequence,
@@ -1205,6 +1227,7 @@ $('external-fields').addEventListener('change',guard(event=>{
 $('external-snap').onclick=guard(()=>applyExternal(true));
 $('external-remove').onclick=()=>{
  if(!selectedExternalId)return;
+ if(supportLocked(design,(design.externalObjects||[]).find(x=>x.id===selectedExternalId))){status('Desbloquea los soportes antes de eliminarlos.',true);return;}
  const id=selectedExternalId;
  selectedExternalId=null;
  mutate(next=>{next.externalObjects=next.externalObjects.filter(object=>object.id!==id);});
@@ -1333,6 +1356,7 @@ function workspaceState(){
  return {layout:result,design,node,selection,labels:labelsVisible};
 }
 function selectWorkspaceItem({id,kind}){
+ if(kind==='supports'&&design.supportsLocked)return;
  if(kind==='ports'){continueFrom(id);return;}
  if(liveTimer&&!updateSelected())return;
  if(kind==='components'||kind==='welds'){
@@ -1403,6 +1427,7 @@ function animate(){
  if(wrap.hidden)return;
  controls.update();
  updateScale();
+ ruler.resize(camera,renderer);
  arrangeLabels();
  arrangeAnnotations(annotationsGroup,design,result,camera,renderer,capturing);
  renderer.render(scene,camera);

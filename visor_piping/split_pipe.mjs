@@ -10,7 +10,7 @@ export function splitPipe(design,id,distance,catalog,newId){
  if(d.components.length>=200||d.components.some(c=>c.id===newId))throw Error('No es posible agregar otro segmento.');
  if((d.repairs||[]).some(r=>r.hostId===id&&r.startMM<distance&&r.startMM+r.lengthMM>distance))throw Error('La soldadura cruza una reparación. Elige un punto fuera del refuerzo o parche.');
  const points=new Map((d.annotations||[]).filter(a=>a.hostType==='component'&&a.hostId===id).map(a=>[a.id,annotationPoint(a,before,d)]));
- const oldLength=c.lengthMM,base=(c.segmentBase||c.tag).slice(0,30),group=c.segmentGroup||id,frame=pipeFrame(node,distance),u=normal(frame.axis),b=cross(frame.axis,u),roll=Math.atan2(dot(frame.normal,b),dot(frame.normal,u))*180/Math.PI;
+ const oldLength=c.lengthMM,base=(c.segmentBase||c.tag).slice(0,30),group=c.segmentGroup||id,frame=pipeFrame(node,distance),u=[-Math.sin(Math.atan2(frame.axis[1],frame.axis[0])),Math.cos(Math.atan2(frame.axis[1],frame.axis[0])),0],b=cross(frame.axis,u),roll=Math.atan2(dot(frame.normal,b),dot(frame.normal,u))*180/Math.PI;
  let number=1;while(d.components.some(c=>c.weldTag==='W'+String(number).padStart(3,'0')))number++;
  const second={...c,id:newId,parentPort:id+':out',lengthMM:oldLength-distance,inletEnd:'welded',pipeYawDeg:0,pipePitchDeg:0,pipeCurveDeg:(c.pipeCurveDeg||0)*(oldLength-distance)/oldLength,pipeCurveRollDeg:roll,weldTag:'W'+String(number).padStart(3,'0'),segmentBase:base,segmentGroup:group};
  delete second.hideInletWeld;

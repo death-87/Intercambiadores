@@ -40,3 +40,5 @@ export function stairLayout(diameter,width,height){
  const sweep=Math.min(1.75*Math.PI,Math.max(Math.PI/9,height*1.35/radius));
  return {radius,steps,sweep};
 }
+
+export const supportLocked=(design,object)=>design.supportsLocked===true&&object?.kind==='support';
