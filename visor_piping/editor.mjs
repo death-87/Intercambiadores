@@ -31,7 +31,7 @@ const $=id=>document.getElementById(id),catalog=await fetch('./catalogo.json').t
 const sectionPreferenceKey='jndigital.piping.sections.v1';
 let sectionPreferences={};
 try{sectionPreferences=JSON.parse(localStorage.getItem(sectionPreferenceKey))||{};}catch{}
-for(const section of document.querySelectorAll('details.control-section')){
+for(const section of document.querySelectorAll('details.control-section, details.workspace-panel')){
  if(typeof sectionPreferences[section.id]==='boolean')section.open=sectionPreferences[section.id];
  section.addEventListener('toggle',()=>{
   sectionPreferences[section.id]=section.open;

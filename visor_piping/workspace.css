@@ -60,13 +60,21 @@ label { display:block; margin:9px 0 4px; font-weight:600; font-size:12px; }
 .status { min-height:34px; border:1px solid var(--border); border-top:0; border-radius:0 0 10px 10px; }
 .status.error,.point-preview.error { color:var(--error); background:#fcf1f3; }
 .layout {
-  display:grid; grid-template-columns:minmax(160px,.75fr) minmax(310px,2.5fr) minmax(245px,1.15fr);
+  --explorer-column:minmax(160px,.75fr);
+  --inspector-column:minmax(245px,1.15fr);
+  display:grid; grid-template-columns:var(--explorer-column) minmax(310px,2.5fr) var(--inspector-column);
   border:1px solid var(--border); min-width:0;
 }
 .explorer,.panel { padding:12px; min-width:0; max-height:700px; overflow:auto; }
 .explorer { border-right:1px solid var(--border); }
 .panel { border-left:1px solid var(--border); }
-.explorer h2 { font-size:15px; margin-bottom:7px; }
+.workspace-panel > summary { font-size:15px; overflow-wrap:anywhere; }
+.workspace-panel > summary::marker { color:var(--teal); }
+.workspace-panel[open] > summary { margin-bottom:7px; }
+@media (min-width:901px) {
+  .layout:has(#assembly-panel:not([open])) { --explorer-column:118px; }
+  .layout:has(#component-panel:not([open])) { --inspector-column:132px; }
+}
 .explorer-items { display:grid; gap:3px; margin-top:9px; }
 .explorer-items button { display:grid; text-align:left; gap:1px; border-color:transparent; overflow-wrap:anywhere; }
 .explorer-items button span,.explorer-items p { color:var(--subtle); font-size:12px; }
@@ -83,9 +91,7 @@ label { display:block; margin:9px 0 4px; font-weight:600; font-size:12px; }
 .viewer-notice { background:#fff4dc; color:#6b4c16; }
 .empty-hint { position:absolute; inset:40% 10% auto; text-align:center; pointer-events:none; color:var(--subtle); }
 .empty-hint b { display:block; margin-bottom:5px; color:var(--ink); font-size:18px; }
-.inspector-head { margin-bottom:10px; }
-.inspector-head span,.inspector-head p { font-size:12px; color:var(--subtle); }
-.inspector-head strong { display:block; font-size:17px; overflow-wrap:anywhere; }
+#inspector-detail { margin-bottom:10px; font-size:12px; color:var(--subtle); }
 .inspector-tabs button { padding-inline:6px; font-size:12px; }
 .controls { margin-top:8px; }
 .control-section { border-top:1px solid var(--border); margin:7px 0; padding-bottom:5px; }
