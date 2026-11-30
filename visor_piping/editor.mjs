@@ -1,5 +1,5 @@
 import {createRuler} from './ruler.mjs';
-import {EXTERNAL_TYPES,supportPosition} from './external.mjs';
+import {EXTERNAL_TYPES,supportPosition,supportLocked} from './external.mjs';
 import {drawExternalObject} from './external_view.mjs';
 import {replaceComponent,REPLACEMENTS} from './replace_component.mjs';
 import {drawPoncho as drawPonchoGeometry} from './poncho_view.mjs';
@@ -107,11 +107,12 @@ function externalNumber(id){
 }
 
 function refreshExternalUI(){
+ const locked=design.supportsLocked===true;$('supports-lock').checked=locked;$('supports-lock-toggle').textContent=locked?'🔒 Desbloquear soportes':'Bloquear soportes';$('supports-lock-toggle').setAttribute('aria-pressed',String(locked));$('supports-lock-info').textContent=locked?'Soportes bloqueados: no se seleccionan en el dibujo ni se pueden mover, redimensionar o eliminar. Puedes seguir editando las líneas y curvas.':'Soportes desbloqueados: puedes editar su posición, dimensiones y orientación.';$('external-add').disabled=locked&&$('external-kind').value==='support';
  const objects=design.externalObjects||[];
  const active=objects.find(object=>object.id===selectedExternalId);
  $('external-select').replaceChildren(new Option('Seleccionar elemento',''),...objects.map(object=>new Option(object.tag+' · '+EXTERNAL_TYPES[object.kind],object.id)));
  $('external-select').value=active?.id||'';
- $('external-fields').hidden=!active;
+ $('external-fields').hidden=!active;const frozen=supportLocked(design,active);for(const field of $('external-fields').querySelectorAll('input,select,button'))field.disabled=frozen;
  if(!active){externalFormObject=null;return;}
  const tank=active.kind==='tank';
  $('external-seat').hidden=tank;
@@ -122,7 +123,7 @@ function refreshExternalUI(){
  $('external-pipe').replaceChildren(...pipes.map(pipe=>new Option(pipe.tag,pipe.id)));
  if(pipes.some(pipe=>pipe.id===previous))$('external-pipe').value=previous;
  else if(pipes.some(pipe=>pipe.id===selected))$('external-pipe').value=selected;
- $('external-snap').disabled=!pipes.length;
+ $('external-snap').disabled=frozen||!pipes.length;
  const serialized=JSON.stringify(active);
  if(externalFormObject===serialized)return;
  externalFormObject=serialized;
@@ -137,6 +138,7 @@ function refreshExternalUI(){
 function applyExternal(snap=false){
  const active=(design.externalObjects||[]).find(object=>object.id===selectedExternalId);
  if(!active)return;
+ if(supportLocked(design,active))throw Error('Desbloquea los soportes antes de modificarlos.');
  const axes=['x','y','z'];
  const object={...active,tag:$('external-tag').value.trim(),
   a:externalNumber('external-a'),b:externalNumber('external-b'),height:externalNumber('external-height'),
@@ -738,7 +740,7 @@ canvas.addEventListener('pointerup',event=>{
   const objects=includePorts?[model,portsGroup]:[model];
   return pickRay.intersectObjects(objects,true).find(hit=>{
    if(!hit.object.isMesh)return false;
-   for(let object=hit.object;object;object=object.parent)if(!object.visible)return false;
+   for(let object=hit.object;object;object=object.parent){if(!object.visible)return false;if(object.userData.externalId&&supportLocked(design,(design.externalObjects||[]).find(x=>x.id===object.userData.externalId)))return false;}
    return true;
   })||null;
  }
@@ -863,6 +865,8 @@ function openProjectDialog(){
  $('project-status').textContent='';
  $('project-dialog').showModal();
 }
+function toggleSupportLock(){mutate(d=>{d.supportsLocked=!d.supportsLocked;});status(design.supportsLocked?'Todos los soportes están bloqueados. Puedes editar el piping.':'Soportes desbloqueados.');}
+$('supports-lock-toggle').onclick=toggleSupportLock;$('supports-lock').onchange=toggleSupportLock;$('external-kind').onchange=refreshExternalUI;
 $('external-select').onchange=()=>{
  selectedExternalId=$('external-select').value||null;
  refreshExternalUI();
@@ -870,6 +874,7 @@ $('external-select').onchange=()=>{
 };
 $('external-add').onclick=guard(()=>{
  const kind=$('external-kind').value,support=kind==='support';
+ if(support&&design.supportsLocked)throw Error('Desbloquea los soportes antes de agregar uno.');
  const id='ext'+uid(),sequence=(design.externalObjects||[]).length+1;
  const pipe=result.nodes.find(node=>node.id===selected&&node.kind==='pipe');
  const object={id,kind,tag:(support?'SOP-':'EST-')+sequence,
@@ -890,6 +895,7 @@ $('external-apply').onclick=guard(()=>applyExternal());
 $('external-snap').onclick=guard(()=>applyExternal(true));
 $('external-remove').onclick=()=>{
  if(!selectedExternalId)return;
+ if(supportLocked(design,(design.externalObjects||[]).find(x=>x.id===selectedExternalId))){status('Desbloquea los soportes antes de eliminarlos.',true);return;}
  const id=selectedExternalId;
  selectedExternalId=null;
  mutate(next=>{next.externalObjects=next.externalObjects.filter(object=>object.id!==id);});

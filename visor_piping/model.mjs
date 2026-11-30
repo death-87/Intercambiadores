@@ -21,6 +21,7 @@ export function normal(axis,roll=0){let n=Math.abs(axis[1])<.85?[0,1,0]:[0,0,1];
 export function item(catalog,nps){const value=catalog.items.find(r=>r.nps===Number(nps));if(!value)throw Error('Medida nominal fuera del catálogo.');return value;}
 export function blankDesign(id='piping-principal'){return {version:1,id,title:'Nueva línea de piping',direction:'+X',components:[],updatedAt:new Date().toISOString()};}
 export function validateDesign(d,catalog){
+ if(d?.supportsLocked!==undefined&&typeof d.supportsLocked!=='boolean')throw Error('Estado de bloqueo de soportes inválido.');
  if(!d||d.version!==1||!Array.isArray(d.components)||d.components.length>200)throw Error('El archivo no es un diseño de piping válido (máximo 200 componentes).');
  // Los primeros diseños llamaban latrolet a la derivación de codo.
  for(const c of d.components)if(c?.kind==='latrolet'&&typeof c.parentPort==='string'&&d.components.some(host=>host?.id===c.parentPort?.split(':')[0]&&host.kind==='elbow'))c.kind='elbolet';

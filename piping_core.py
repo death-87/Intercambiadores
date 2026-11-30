@@ -179,6 +179,7 @@ def validar_piping(diseno):
         if c['kind'] in ('tee','pipe') and puerto=='origin':puertos[c['id']+':in']=(inlet_nps,'plain',rating)
         ids.add(c['id']);usados.add(puerto)
     validar_detalles(diseno)
+    if 'supportsLocked' in diseno and type(diseno['supportsLocked']) is not bool:raise ValueError('Estado de bloqueo de soportes inválido.')
     validar_elementos_externos(diseno.get('externalObjects', []))
     return diseno
 
