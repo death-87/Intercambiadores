@@ -156,6 +156,18 @@ function refreshExternalUI(){
  if(externalFormObject===serialized)return;
  externalFormObject=serialized;
  $('external-tag').value=active.tag;
+ $('support-guides').checked=active.guides===true;
+ if(active.seatPipe && pipes.some(n=>n.id===active.seatPipe)){
+  $('external-pipe').value=active.seatPipe;
+  const n=pipes.find(n=>n.id===active.seatPipe);
+  $('external-fraction').value=100*active.seatMM/n.length;
+  $('support-reference').value=active.seatReference||'start';
+  $('support-distance').value=$('support-reference').value==='end'?n.length-active.seatMM:active.seatMM;
+ }else{
+  $('support-reference').value='fraction';
+  $('external-fraction').value=50;
+  $('support-distance').value=0;
+ }
  for(const key of ['a','b','height'])$('external-'+key).value=active[key];
  for(const [index,axis] of ['x','y','z'].entries()){
   $('external-'+axis).value=active.position[index];
@@ -163,6 +175,17 @@ function refreshExternalUI(){
  }
 }
 
+function seatedSupport(object,pipe,mm,reference='start'){
+ const {axis}=pipeFrame(pipe,mm);
+ const along=new THREE.Vector3(...axis).normalize();
+ const across=new THREE.Vector3(-along.y,along.x,0).normalize();
+ const up=along.clone().cross(across);
+ const angles=new THREE.Euler().setFromRotationMatrix(new THREE.Matrix4().makeBasis(along,across,up));
+ const rotation=[angles.x,angles.y,angles.z].map(v=>v*180/Math.PI);
+ const wall=Math.min(5,object.a/8,object.height/4);
+ return {seatPipe:pipe.id,seatMM:mm,seatOD:pipe.odMM,seatReference:reference,rotation,
+  position:supportPosition(pipe,mm/pipe.length,object.height+wall,rotation)};
+}
 function applyExternal(snap=false){
  const active=(design.externalObjects||[]).find(object=>object.id===selectedExternalId);
  if(!active)return;
@@ -171,9 +194,14 @@ function applyExternal(snap=false){
   a:externalNumber('external-a'),b:externalNumber('external-b'),height:externalNumber('external-height'),
   position:axes.map(axis=>externalNumber('external-'+axis)),
   rotation:axes.map(axis=>externalNumber('external-r'+axis))};
+ if(object.kind==='support')object.guides=$('support-guides').checked;
+ if(!snap && (object.height!==active.height || [...object.position,...object.rotation].some((v,i)=>v!==[...active.position,...active.rotation][i])))delete object.seatPipe;
  if(snap){
   const pipe=result.nodes.find(node=>node.id===$('external-pipe').value);
-  object.position=supportPosition(pipe,externalNumber('external-fraction')/100,object.height,object.rotation);
+  if(!pipe)throw Error('Selecciona un tramo.');
+  const ref=$('support-reference').value;
+  const mm=ref==='fraction'?pipe.length*externalNumber('external-fraction')/100:externalNumber('support-distance');
+  Object.assign(object,seatedSupport(object,pipe,ref==='end'?pipe.length-mm:mm,ref));
  }
  if(mutate(next=>{next.externalObjects=next.externalObjects.map(old=>old.id===object.id?object:old);}))
   status(snap?'Soporte colocado bajo el tramo.':'Elemento externo actualizado.');
@@ -780,6 +808,61 @@ new ResizeObserver(resize).observe(wrap);
 new ResizeObserver(height).observe(document.body);
 const pickRay=new THREE.Raycaster(),pickPointer=new THREE.Vector2();
 let clickStart=null;
+let supportDrag=null;
+function pointerRay(e,dx=0,dy=0){
+ const r=canvas.getBoundingClientRect();
+ pickPointer.set(2*(e.clientX+dx-r.left)/r.width-1,1-2*(e.clientY+dy-r.top)/r.height);
+ pickRay.setFromCamera(pickPointer,camera);
+}
+canvas.addEventListener('pointerdown',e=>{
+ if(!e.isPrimary||e.button!==0||marking||weldMode)return;
+ pointerRay(e);
+ let group=pickRay.intersectObjects([pipeModel,externalGroup,equipmentModel],true)[0]?.object;
+ while(group&&!group.userData.externalId)group=group.parent;
+ const obj=group&&design.externalObjects?.find(o=>o.id===group.userData.externalId);
+ if(obj?.kind!=='support')return;
+ supportDrag={id:e.pointerId,x:e.clientX,y:e.clientY,obj,group};
+ canvas.setPointerCapture(e.pointerId);
+ e.stopImmediatePropagation();
+},true);
+canvas.addEventListener('pointermove',e=>{
+ const d=supportDrag;
+ if(!d||e.pointerId!==d.id)return;
+ if(!d.moved && Math.hypot(e.clientX-d.x,e.clientY-d.y)<4)return;
+ d.moved=true;
+ d.pose=null;
+ for(const [dx,dy] of [[0,0],[-7,0],[7,0],[0,-7],[0,7]]){
+  pointerRay(e,dx,dy);
+  const hit=pickRay.intersectObject(pipeModel,true)[0];
+  let g=hit?.object;
+  while(g&&!g.userData.id)g=g.parent;
+  const pipe=g&&result.nodes.find(n=>n.id===g.userData.id&&n.kind==='pipe');
+  if(!pipe)continue;
+  try{d.pose=seatedSupport(d.obj,pipe,pipeDistance(pipe,hit.point.toArray()));}catch{continue;}
+  d.group.position.set(...d.pose.position);
+  d.group.rotation.set(...d.pose.rotation.map(a=>a*Math.PI/180));
+  break;
+ }
+ if(!d.pose){
+  pointerRay(e);
+  const plane=new THREE.Plane().setFromNormalAndCoplanarPoint(camera.getWorldDirection(new THREE.Vector3()),new THREE.Vector3(...d.obj.position));
+  const pt=pickRay.ray.intersectPlane(plane,new THREE.Vector3());
+  if(pt)d.group.position.copy(pt);
+ }
+ e.stopImmediatePropagation();
+},true);
+function finishSupportDrag(e){
+ const d=supportDrag;
+ if(!d||e.pointerId!==d.id)return;
+ supportDrag=null;
+ if(canvas.hasPointerCapture(e.pointerId))canvas.releasePointerCapture(e.pointerId);
+ e.stopImmediatePropagation();
+ if(e.type==='pointerup'&&d.moved&&d.pose){
+  mutate(next=>Object.assign(next.externalObjects.find(o=>o.id===d.obj.id),d.pose));
+ }else renderModel();
+ if(e.type==='pointerup')selectWorkspaceItem({kind:'supports',id:d.obj.id});
+}
+for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(event,finishSupportDrag,true);
 canvas.addEventListener('pointerdown',event=>{
  clickStart=event.isPrimary&&event.button===0?{id:event.pointerId,x:event.clientX,y:event.clientY}:null;
 });
@@ -950,7 +1033,7 @@ $('external-add').onclick=guard(()=>{
   a:support?600:6000,b:support?450:850,height:support?500:5000,
   position:[0,support?0:4500,0],rotation:[0,0,0]};
  if(support&&pipe){
-  try{object.position=supportPosition(pipe,.5,object.height,object.rotation);}
+  try{Object.assign(object,seatedSupport(object,pipe,pipe.length/2));}
   catch{object.position=[pipe.center[0],pipe.center[1]+object.b,-object.height];}
  }
  const previous=selectedExternalId;

@@ -136,8 +136,13 @@
  <label for="external-rz">Giro Z (°)</label><input id="external-rz" type="number" min="-360" max="360" step="any">
  <div class="buttons"><button id="external-apply" type="button">Aplicar cambios</button><button id="external-remove" type="button">Quitar elemento</button></div>
  <div id="external-seat" hidden>
+  <label><input id="support-guides" type="checkbox"> Guías laterales de perfil L</label>
+  <p>Arrastra el soporte hasta el tubo para apoyarlo en su tangente inferior.</p>
   <label for="external-pipe">Tramo para apoyar el soporte</label><select id="external-pipe"></select>
   <label for="external-fraction">Ubicación desde la entrada (%)</label><input id="external-fraction" type="number" min="0" max="100" value="50" step="any">
+  <label for="support-reference">Referencia para la distancia al centro</label>
+  <select id="support-reference"><option value="fraction">Porcentaje del tramo</option><option value="start">Cordón o extremo de entrada</option><option value="end">Cordón o extremo de salida</option></select>
+  <label for="support-distance">Distancia sobre el eje (mm)</label><input id="support-distance" type="number" min="0" step="any" value="0">
   <button id="external-snap" type="button">Colocar bajo el tramo</button>
  </div>
 </div>

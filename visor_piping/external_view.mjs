@@ -31,6 +31,21 @@ export function drawExternalObject(parent,object,selected){
  });
  if(object.kind==='support'){
   box(group,surface,[a,b,height],[0,0,height/2]);
+  const steel=new THREE.MeshStandardMaterial({color:0x545a60,metalness:.65,roughness:.52});
+  const leg=Math.min(50,a/2,height),wall=Math.min(5,leg/4);
+  // La cota de asiento es la cara superior del ala horizontal.
+  for(const sign of [-1,1]){
+   box(group,steel,[leg,b,wall],[sign*(a-leg)/2,0,height+wall/2]);
+   box(group,steel,[wall,b,leg],[sign*(a+wall)/2,0,height+wall-leg/2]);
+   if(!object.guides)continue;
+   const radius=(object.seatOD??219.1)/2;
+   const h=radius+50,x=sign*(a-leg)/2;
+   for(const side of [-1,1]){
+    const y=side*(radius+wall/2);
+    box(group,steel,[leg,wall,h],[x,y,height+wall+h/2]);
+    box(group,steel,[wall,leg-wall,h],[x+sign*(leg-wall)/2,y+side*leg/2,height+wall+h/2]);
+   }
+  }
   return;
  }
  const stair=new THREE.MeshStandardMaterial({color:0x43535d,metalness:.55,roughness:.45});
