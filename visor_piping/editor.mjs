@@ -1327,20 +1327,45 @@ for(const id of ['new','example','project-open','load','save','png','pdf']){
 $('labels').onclick=()=>{labelsVisible=!labelsVisible;labelsGroup.visible=labelsVisible;$('labels').textContent=labelsVisible?'Ocultar TAG':'Mostrar TAG';workspace.draw();};
 $('png').onclick=guard(async()=>{const data=await capture();const a=document.createElement('a');a.href=data;a.download=filename()+'.png';a.click();});
 let pendingPdfExport = null;
-$('pdf').onclick = guard(async () => {
+let pdfExportTimer;
+function pdfStatus(message, error = false) {
+ const feedback = $('pdf-status');
+ feedback.textContent = message;
+ feedback.hidden = !message;
+ feedback.classList.toggle('error', error);
+ status(message, error);
+}
+function finishPdfExport(message, error = false) {
+ clearTimeout(pdfExportTimer);
+ pendingPdfExport = null;
+ $('pdf').disabled = false;
+ pdfStatus(message, error);
+}
+$('pdf').onclick = async () => {
  if (!design.components.length && !(design.equipments || []).length && !(design.externalObjects || []).length) {
-  throw Error('Agrega un componente, equipo o elemento externo antes de exportar.');
+  pdfStatus('Agrega un componente, equipo o elemento externo antes de exportar.', true);
+  return;
  }
- status('Preparando isométrico y materiales…');
- const image = await capture();
- const eventId = globalThis.crypto?.randomUUID?.() ?? String(Date.now());
- pendingPdfExport = eventId;
- notify('export_pdf', {eventId, image, pdfLayout: $('pdf-layout').value, supportDimensions: $('support-dimensions').checked});
-});
+ $('pdf').disabled = true;
+ pdfStatus('Preparando el PDF…');
+ try {
+  const image = await capture();
+  if (!image.startsWith('data:image/png;base64,')) throw Error('No se pudo capturar el isométrico.');
+  const eventId = globalThis.crypto?.randomUUID?.() ?? String(Date.now());
+  pendingPdfExport = eventId;
+  clearTimeout(pdfExportTimer);
+  pdfExportTimer = setTimeout(() => {
+   $('pdf').disabled = false;
+   pdfStatus('El servidor aún no confirma el PDF. Puedes volver a intentarlo.', true);
+  }, 45000);
+  notify('export_pdf', {eventId, image, pdfLayout: $('pdf-layout').value, supportDimensions: $('support-dimensions').checked});
+ } catch (error) {
+  finishPdfExport(error.message, true);
+ }
+};
 window.addEventListener('message',e=>{if(e.data.type!=='streamlit:render')return;const ownerBefore=serverArgs.owner_exports;serverArgs=e.data.args||{};$('project-save').hidden=!serverArgs.owner_exports;if(ownerBefore!==serverArgs.owner_exports)backupInfo();$('export-menu').hidden=!serverArgs.owner_exports||!renderer;$('project-open').hidden=true;const pdfAck = serverArgs.pdf_ack;
  if (pendingPdfExport && pdfAck?.id === pendingPdfExport) {
-  pendingPdfExport = null;
-  status(pdfAck.ok ? 'PDF listo. El botón de descarga está justo debajo del editor.' : pdfAck.error, !pdfAck.ok);
+  finishPdfExport(pdfAck.ok ? 'PDF listo. Descárgalo justo debajo del editor.' : pdfAck.error, !pdfAck.ok);
  }
  const initialize=!loaded||loadToken!==serverArgs.load_token;loadToken=serverArgs.load_token;loaded=true;
  try{if(serverArgs.project_ack&&serverArgs.project_ack.eventId!==lastProjectAck){const ack=serverArgs.project_ack;lastProjectAck=ack.eventId;if(ack.ok&&pendingCloud?.eventId===ack.eventId){const dirty=pendingCloud&&JSON.stringify(design)!==pendingCloud.snapshot;if(!dirty)lastBackupAt=new Date().toLocaleString('es-CL');$('project-status').textContent=(ack.overwrite?'Archivo actualizado en R2: ':'Copia guardada en R2: ')+ack.project.name+(dirty?'. Hay cambios posteriores pendientes.':'.');$('backup-info').textContent=$('project-status').textContent;}else if(!ack.ok)$('project-status').textContent='No se pudo confirmar el guardado: '+ack.error;pendingCloud=null;syncCloudButtons();}if(initialize){selectedExternalId=null;externalFormObject=null;if($('project-dialog').open)$('project-dialog').close();pendingCloud=null;let initial=serverArgs.initial_data||blankDesign();if(!serverArgs.imported&&!serverArgs.owner_exports){try{const saved=JSON.parse(localStorage.getItem(STORAGE));if(saved?.version===1&&(!initial.components.length||saved.updatedAt>initial.updatedAt))initial=saved;}catch{}}

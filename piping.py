@@ -16,7 +16,7 @@ from reportlab.lib.pagesizes import landscape,A4
 from reportlab.lib.styles import getSampleStyleSheet,ParagraphStyle
 from reportlab.lib.units import mm
 from reportlab.platypus import SimpleDocTemplate,Paragraph,Spacer,Image,Table,TableStyle,PageBreak,LayoutError
-from reportlab.lib.utils import ImageReader
+from PIL import Image as PILImage
 from piping_core import validar_piping,materiales_piping
 from visor_piping import declarar_piping
 
@@ -26,14 +26,24 @@ def pdf_piping(diseno,imagen,layout="overview",support_dimensions=False):
     pdf_layout=layout
     if not isinstance(imagen,bytes) or len(imagen)>8_000_000 or not imagen.startswith(b'\x89PNG\r\n\x1a\n'):
         raise ValueError('La captura del isométrico no es válida.')
-    reader=ImageReader(BytesIO(imagen));w,h=reader.getSize()
-    if w*h>8_000_000:raise ValueError('La captura excede el tamaño admitido.')
+    with PILImage.open(BytesIO(imagen)) as capture:
+        w, h = capture.size
+        if w * h > 8_000_000:
+            raise ValueError('La captura excede el tamaño admitido.')
+        source = capture.convert('RGB')
+
+    def pdf_image(bitmap, width, max_height):
+        buffer = BytesIO()
+        bitmap.save(buffer, format='JPEG', quality=95, subsampling=0)
+        image = Image(buffer, width=width, height=width * bitmap.height / bitmap.width)
+        image._restrictSize(width, max_height)
+        return image
     if layout not in ('overview','2x1','2x2'):raise ValueError('Distribución PDF inválida.')
     output=BytesIO();doc=SimpleDocTemplate(output,pagesize=landscape(A4),leftMargin=15*mm,rightMargin=15*mm,topMargin=13*mm,bottomMargin=15*mm,title=diseno['title'],author='Jndigital')
     styles=getSampleStyleSheet();body=ParagraphStyle('piping_body',parent=styles['Normal'],fontSize=8,leading=11,textColor=colors.HexColor('#244255'));title=ParagraphStyle('piping_title',parent=styles['Heading1'],fontSize=18,leading=22,textColor=colors.HexColor('#17394c'))
     def p(v):return Paragraph(escape(str(v)),body)
     story=[Paragraph('Jndigital · Piping e isométricos',title),p(diseno['title']),p('Vista isométrica · Longitudes en mm · Medidas nominales en pulgadas'),Spacer(1,4*mm)]
-    image=Image(BytesIO(imagen),width=240*mm,height=240*mm*h/w);image._restrictSize(250*mm,135*mm)
+    image = pdf_image(source, 240 * mm, 135 * mm)
     if diseno.get('equipments'):story.extend([p('Equipos: '+', '.join(e['tag'] for e in diseno['equipments'])),Spacer(1,2*mm)])
     rows=materiales_piping(diseno);data=[[p(x) for x in ['ELEMENTO','MEDIDA NPS','CLASE','CANTIDAD','LARGO TOTAL (mm)']]]+[[p(r['description']),p(r['nps']),p(r['rating']),p(r['quantity']),p(f"{r['lengthMM']:.1f}" if r['lengthMM'] else '—')] for r in rows]
     compact = len(rows)<=14
@@ -49,20 +59,19 @@ def pdf_piping(diseno,imagen,layout="overview",support_dimensions=False):
         story.extend([image,PageBreak(),Paragraph('Listado de materiales',title),table])
     story.extend([Spacer(1,3*mm),p('El listado corresponde al piping e incluye las bridas contraparte. Las válvulas se cuentan como conjuntos enflanchados; no incluye materiales internos de los equipos.')])
     if pdf_layout!='overview':
-        from PIL import Image as PILImage
-        source=PILImage.open(BytesIO(imagen));rose=None
+        rose = None
         if diseno.get('northRose',{}).get('visible') and w==3200 and h==1800:
             from PIL import ImageDraw
-            rose=source.crop((2880,1480,3180,1780));source=source.copy();ImageDraw.Draw(source).rectangle((2880,1480,3180,1780),fill='white')
+            rose=source.crop((2880,1480,3180,1780));ImageDraw.Draw(source).rectangle((2880,1480,3180,1780),fill='white')
         cols,rows_count=(2,1) if pdf_layout=='2x1' else (2,2)
         for row in range(rows_count):
             for col in range(cols):
                 # 5% de solape para conservar referencias junto a los bordes.
                 crop=source.crop((max(0,int(w*(col/cols-.025))),max(0,int(h*(row/rows_count-.025))),min(w,int(w*((col+1)/cols+.025))),min(h,int(h*((row+1)/rows_count+.025)))))
                 if rose is not None:crop.paste(rose.resize((200,200)),(max(0,crop.width-210),max(0,crop.height-210)))
-                buf=BytesIO();crop.save(buf,format='PNG');cw,ch=crop.size
-                detail=Image(BytesIO(buf.getvalue()),width=260*mm,height=260*mm*ch/cw);detail._restrictSize(260*mm,150*mm)
+                detail = pdf_image(crop, 260 * mm, 150 * mm)
                 story.extend([PageBreak(),Paragraph('Detalle '+str(row*cols+col+1)+' / '+str(cols*rows_count),title),p(diseno['title']),p('Fila '+str(row+1)+' · columna '+str(col+1)+' · lectura de izquierda a derecha y de arriba hacia abajo · solape 5%'),Spacer(1,3*mm),detail])
+    source.close()
     if support_dimensions:
         groups={};pipes={c['id']:c for c in diseno['components'] if c['kind']=='pipe'}
         for support in diseno.get('externalObjects',[]):
@@ -225,5 +234,5 @@ def mostrar_piping(validar_equipo=None):
             if prepared and prepared[0] == digest and not export_error:
                 download_area.download_button(
                     'Descargar isométrico PDF', prepared[1], name + '.pdf', 'application/pdf',
-                    key='jn_piping_download_pdf', type='primary',
+                    key='jn_piping_download_pdf', type='primary', on_click='ignore',
                 )
