@@ -1,5 +1,6 @@
 import {drawNorthRose} from './north_rose.mjs';
 import {supportDimensions} from './support_dimensions.mjs';
+import {hasInletWeld,weldDimensions} from './weld_dimensions.mjs';
 import {seatedSupport,followLockedSupports} from './support_anchor.mjs';
 import {createRuler} from './ruler.mjs';
 import {EXTERNAL_TYPES,supportPosition,supportLocked} from './external.mjs';
@@ -787,8 +788,20 @@ function colorPipeGroup(group,color,valveBodyOnly=false){
  });
 }
 $('north-visible').onchange=()=>mutate(d=>{d.northRose={visible:$('north-visible').checked,locked:d.northRose?.locked||false,angleDeg:d.northRose?.angleDeg||0};});$('north-locked').onchange=()=>mutate(d=>{d.northRose={visible:d.northRose?.visible||false,angleDeg:d.northRose?.angleDeg||0,locked:$('north-locked').checked};});$('north-angle').onchange=()=>{if(design.northRose?.locked)return;mutate(d=>{d.northRose={visible:d.northRose?.visible||false,locked:false,angleDeg:Number($('north-angle').value)};});};
-const supportDrawing=new THREE.Group();supportDrawing.name='Cotas y TAG de soportes';scene.add(supportDrawing);
+const supportDrawing=new THREE.Group();supportDrawing.name='Cotas y TAG de soportes y cordones';scene.add(supportDrawing);
 $('support-tags').onchange=renderModel;$('support-dimensions').onchange=renderModel;
+$('weld-dimensions').onchange=renderModel;
+function drawDimension(dim, offset, color) {
+ const points = dim.points.map(point => add(point, offset));
+ const material = new THREE.LineBasicMaterial({color, depthTest:false});
+ for (const path of [points, [dim.points[0], points[0]], [dim.points.at(-1), points.at(-1)]]) {
+  const geometry = new THREE.BufferGeometry().setFromPoints(path.map(v));
+  supportDrawing.add(new THREE.Line(geometry, material));
+ }
+ const caption = dim.distance.toLocaleString('es-CL', {maximumFractionDigits:1});
+ supportDrawing.add(label(caption, add(dim.midpoint, offset), true));
+}
+
 function renderModel(){
  ruler.clear();$('ruler-result').textContent='Modelo actualizado. Marca el primer punto.';if(!rulerActive)$('ruler-panel').hidden=true;
  if(!renderer){workspace.draw();return;}
@@ -799,7 +812,7 @@ function renderModel(){
   if(n.outletEndFlange)drawFlange(n.end,n.endAxis,{...n.outletEndFlange,rating:n.rating},group);
   if(n.branch?.flangeSpec)drawFlange(n.branch.bodyPosition,n.branch.axis,{...n.branch.flangeSpec,rating:n.rating},group);
   if(n.adapter)drawFlange(n.adapter.start,n.adapter.axis,f,group);
-  if(n.origin.id!=='origin'&&n.origin.endType==='plain'&&!n.hideInletWeld){const weld=mesh(new THREE.TorusGeometry(item(catalog,n.origin.nps??n.nps).odMM/2,Math.max(1.3,n.odMM*.018),8,40),weldMaterial,group);weld.name='Cordón de soldadura';if(n.weldTag)weld.userData.weldComponentId=n.id;weld.position.copy(v(n.origin.position));weld.quaternion.setFromUnitVectors(zaxis,v(n.axis));}
+  if(hasInletWeld(n)){const weld=mesh(new THREE.TorusGeometry(item(catalog,n.origin.nps??n.nps).odMM/2,Math.max(1.3,n.odMM*.018),8,40),weldMaterial,group);weld.name='Cordón de soldadura';if(n.weldTag)weld.userData.weldComponentId=n.id;weld.position.copy(v(n.origin.position));weld.quaternion.setFromUnitVectors(zaxis,v(n.axis));}
   if(n.origin.endType==='flanged'){bolts(add(n.origin.position,mul(n.axis,1.5)),n.axis,f,group);}else if(n.adapter&&!n.adapter.reverse){bolts(add(n.adapter.start,mul(n.axis,f.lengthMM+1.5)),n.axis,f,group);}
   if(n.kind==='weldolet'){
    const od=item(catalog,n.outNps).odMM,neck=add(n.start,mul(n.axis,n.length*.75));
@@ -850,10 +863,18 @@ function renderModel(){
  const box=new THREE.Box3().setFromObject(model);totalSize=box.isEmpty()?1500:Math.max(box.getSize(new THREE.Vector3()).length(),500);grid.position.z=box.isEmpty()?-1:box.min.z-40;
  for(const repair of design.repairs||[]){const node=result.nodes.find(n=>n.id===repair.hostId),frame=pipeFrame(node,repair.startMM+repair.lengthMM/2),point=add(frame.point,mul(normal(frame.axis,repair.rollDeg),node.odMM/2+repair.thicknessMM+totalSize*.025));label(repair.tag,point);}
  for(const group of externalGroup.children){const object=design.externalObjects.find(item=>item.id===group.userData.externalId),bounds=new THREE.Box3().setFromObject(group),center=bounds.getCenter(new THREE.Vector3());if(object.kind!=='support')label(object.tag,[center.x,center.y,bounds.max.z+totalSize*.025]);else if($('support-tags').checked)supportDrawing.add(label(object.tag,[center.x,center.y,bounds.max.z+totalSize*.025],true));}
- if($('support-dimensions').checked)for(const dim of supportDimensions(design,result)){
-  const drop=Math.max(80,dim.from.height,dim.to.height)+totalSize*.04,points=dim.points.map(p=>[p[0],p[1],p[2]-drop]),mat=new THREE.LineBasicMaterial({color:0xb77a29,depthTest:false});
-  const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints(points.map(v)),mat);supportDrawing.add(line);for(const [a,b] of [[dim.points[0],points[0]],[dim.points.at(-1),points.at(-1)]])supportDrawing.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([v(a),v(b)]),mat));
-  const mid=[dim.midpoint[0],dim.midpoint[1],dim.midpoint[2]-drop],sprite=label(dim.distance.toLocaleString('es-CL',{maximumFractionDigits:1}),mid,true);supportDrawing.add(sprite);
+ if ($('support-dimensions').checked) {
+  for (const dim of supportDimensions(design, result)) {
+   const drop = Math.max(80, dim.from.height, dim.to.height) + totalSize * .04;
+   drawDimension(dim, [0, 0, -drop], 0xb77a29);
+  }
+ }
+ if ($('weld-dimensions').checked) {
+  for (const dim of weldDimensions(result)) {
+   const direction = Math.abs(dim.pipe.axis[2]) > .85 ? dim.pipe.normal : [0, 0, 1];
+   const offset = Math.max(dim.pipe.odMM * 1.2, totalSize * .025);
+   drawDimension(dim, mul(direction, offset), 0x2385aa);
+  }
  }
  for(const e of design.equipments||[]){const group=equipmentModel.children.find(g=>g.userData.equipmentId===e.id),box=new THREE.Box3().setFromObject(group),center=box.getCenter(new THREE.Vector3());label(e.tag,[center.x,center.y,box.max.z+totalSize*.04]);}
  for(const n of result.nodes){if(n.weldTag)label(n.weldTag,add(n.start,mul(normal(n.axis),Math.max(n.odMM,totalSize*.04))));const shift=Math.max(n.odMM*(n.kind==='valve'?3.3:1.3),totalSize*.06),point=add(n.center,mul(n.normal,shift));const sprite=label(n.tag+(n.kind==='pipe'?' · '+n.length.toFixed(0)+' mm':''),point);sprite.userData.selected=n.id===selected;if(sprite.userData.selected)sprite.material.color.setHex(0xffc66d);const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints([v(n.center),v(point)]),new THREE.LineBasicMaterial({color:0x9eafbd,transparent:true,opacity:.8,depthTest:false}));sprite.userData.line=line;sprite.userData.center=[...n.center];labelsGroup.add(line);}

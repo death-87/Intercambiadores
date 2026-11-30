@@ -1,4 +1,5 @@
 import {supportDimensions} from './support_dimensions.mjs';
+import {hasInletWeld,weldDimensions} from './weld_dimensions.mjs';
 import {elbowRadius} from './model.mjs';
 import {pipeFrame} from './pipe_path.mjs';
 import {annotationPoint} from './details.mjs';
@@ -52,7 +53,7 @@ export function createPlanView(canvas, select) {
       ...(node.branch ? [{id:node.id, kind:'components', path:[node.center,node.branch.position]}] : []),
     ]);
     const markers = [
-      ...layout.nodes.filter(node=>node.weldTag||node.origin.id!=='origin'&&node.origin.endType==='plain'&&!node.hideInletWeld).map(node=>({id:node.id,kind:'welds',tag:node.weldTag,path:[node.start]})),
+      ...layout.nodes.filter(node=>hasInletWeld(node)).map(node=>({id:node.id,kind:'welds',tag:node.weldTag,path:[node.start]})),
       ...(design.externalObjects || []).map(object=>({id:object.id,kind:object.kind==='support'?'supports':'external',tag:object.tag,path:[object.position]})),
       ...(design.equipments || []).map(equipment=>({id:equipment.id,kind:'equipment',tag:equipment.tag,path:[equipment.position]})),
       ...(design.annotations || []).map(annotation=>({id:annotation.id,kind:'annotations',tag:annotation.number,path:[annotationPoint(annotation,layout,design)]})),
@@ -148,7 +149,20 @@ export function createPlanView(canvas, select) {
       if((item.kind==='supports'?options.supportTags:options.labels&&item.kind!=='ports') || active(item)) label(item.tag,x,y+(item.kind==='welds'?-12:20),item.kind==='supports'?'#000':color,active(item),item.kind!=='supports');
       hitTargets.push({...item,path:[[x,y]]});
     }
-    if(options.supportDimensions)for(const dim of supportDimensions(design,layout)){const pts=dim.points.map(project),mid=project(dim.midpoint),offset=35;stroke(pts.map(([x,y])=>[x,y+offset]),colors.ink,1);for(const p of [pts[0],pts.at(-1)])stroke([p,[p[0],p[1]+offset+5]],colors.ink,1);label(number.format(dim.distance),mid[0],mid[1]+offset+16,colors.ink,true,false);}
+    const drawDimension = (dim, offset, color) => {
+      const points = dim.points.map(project), middle = project(dim.midpoint);
+      stroke(points.map(([x,y]) => [x,y+offset]), color);
+      for (const point of [points[0], points.at(-1)]) {
+        stroke([point, [point[0], point[1]+offset]], color);
+      }
+      label(number.format(dim.distance), middle[0], middle[1]+offset+(offset > 0 ? 16 : -5), color, true, false);
+    };
+    if (options.supportDimensions) {
+      for (const dim of supportDimensions(design,layout)) drawDimension(dim, 35, colors.ink);
+    }
+    if (options.weldDimensions) {
+      for (const dim of weldDimensions(layout)) drawDimension(dim, -24, colors.reference);
+    }
     if(options.preview){
       const [x,y]=project(options.preview);
       if(x>=0&&x<=width&&y>=24&&y<=height-34){
