@@ -83,6 +83,10 @@ def validar_elementos_externos(objetos):
         ):
             raise ValueError("Identificación de elemento externo inválida.")
         ids.add(identificador)
+        if objeto['kind'] == 'support':
+            comentario = objeto.get('comment', '')
+            if not isinstance(comentario, str) or len(comentario) > 500:
+                raise ValueError('El comentario del soporte admite hasta 500 caracteres.')
         for campo, limite in (("position", 10_000_000), ("rotation", 360)):
             valores = objeto.get(campo)
             if not isinstance(valores, list) or len(valores) != 3 or any(

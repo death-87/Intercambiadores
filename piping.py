@@ -1,7 +1,6 @@
 """Piping e isométricos: diseño local y exportaciones, sin servicios externos."""
 import base64
 import hashlib
-import math
 import uuid
 import json
 import re
@@ -19,11 +18,41 @@ from reportlab.lib.units import mm
 from reportlab.platypus import SimpleDocTemplate,Paragraph,Spacer,Image,Table,TableStyle,PageBreak,LayoutError
 from PIL import Image as PILImage
 from piping_core import validar_piping,materiales_piping
-from piping_pdf_breaks import VistaInterrumpida, tramos_interrumpibles
 from visor_piping import declarar_piping
 
 
-def pdf_piping(diseno,imagen,layout="overview",support_dimensions=False):
+def filas_distancias_soportes(diseno):
+    tramos = {pieza['id']: pieza for pieza in diseno['components'] if pieza['kind'] == 'pipe'}
+    grupos = {}
+    sin_tramo = []
+    for soporte in diseno.get('externalObjects', []):
+        if soporte['kind'] != 'support':
+            continue
+        id_tramo = soporte.get('seatPipe')
+        distancia = soporte.get('seatMM')
+        if (isinstance(id_tramo, str) and id_tramo in tramos
+                and type(distancia) in (int, float) and 0 <= distancia <= tramos[id_tramo]['lengthMM']):
+            grupos.setdefault(id_tramo, []).append(soporte)
+        else:
+            sin_tramo.append(soporte)
+
+    filas = []
+    for id_tramo, soportes in grupos.items():
+        tag_tramo = tramos[id_tramo]['tag']
+        soportes.sort(key=lambda soporte: (soporte['seatMM'], soporte['id']))
+        for inicio, fin in zip(soportes, soportes[1:]):
+            filas.append([
+                tag_tramo, inicio['tag'], fin['tag'], f"{fin['seatMM'] - inicio['seatMM']:.1f}",
+                inicio.get('comment', ''), fin.get('comment', ''),
+            ])
+        if len(soportes) == 1:
+            soporte = soportes[0]
+            filas.append([tag_tramo, soporte['tag'], '—', '—', soporte.get('comment', ''), ''])
+    filas.extend(['Sin tramo', soporte['tag'], '—', '—', soporte.get('comment', ''), ''] for soporte in sin_tramo)
+    return filas
+
+
+def pdf_piping(diseno,imagen,layout="overview"):
     validar_piping(diseno)
     pdf_layout=layout
     if not isinstance(imagen,bytes) or len(imagen)>8_000_000 or not imagen.startswith(b'\x89PNG\r\n\x1a\n'):
@@ -45,10 +74,11 @@ def pdf_piping(diseno,imagen,layout="overview",support_dimensions=False):
     styles=getSampleStyleSheet();body=ParagraphStyle('piping_body',parent=styles['Normal'],fontSize=8,leading=11,textColor=colors.HexColor('#244255'));title=ParagraphStyle('piping_title',parent=styles['Heading1'],fontSize=18,leading=22,textColor=colors.HexColor('#17394c'))
     def p(v):return Paragraph(escape(str(v)),body)
     story=[Paragraph('Jndigital · Piping e isométricos',title),p(diseno['title']),p('Vista isométrica · Longitudes en mm · Medidas nominales en pulgadas'),Spacer(1,4*mm)]
-    image = pdf_image(source, 240 * mm, 135 * mm)
+    filas_soportes = filas_distancias_soportes(diseno)
+    image = pdf_image(source, 240 * mm, (110 if filas_soportes else 135) * mm)
     if diseno.get('equipments'):story.extend([p('Equipos: '+', '.join(e['tag'] for e in diseno['equipments'])),Spacer(1,2*mm)])
     rows=materiales_piping(diseno);data=[[p(x) for x in ['ELEMENTO','MEDIDA NPS','CLASE','CANTIDAD','LARGO TOTAL (mm)']]]+[[p(r['description']),p(r['nps']),p(r['rating']),p(r['quantity']),p(f"{r['lengthMM']:.1f}" if r['lengthMM'] else '—')] for r in rows]
-    compact = len(rows)<=14
+    compact = len(rows) <= 14 and not filas_soportes
     if compact:
         small=ParagraphStyle('piping_small',parent=body,fontSize=7,leading=9)
         def compact_p(value):return Paragraph(escape(str(value)),small)
@@ -58,21 +88,28 @@ def pdf_piping(diseno,imagen,layout="overview",support_dimensions=False):
         image._restrictSize(175*mm,135*mm)
         layout=Table([[image,'',table]],colWidths=[175*mm,6*mm,86*mm]);layout.setStyle(TableStyle([('VALIGN',(0,0),(-1,-1),'TOP'),('LEFTPADDING',(0,0),(-1,-1),0),('RIGHTPADDING',(0,0),(-1,-1),0)]));story.append(layout)
     else:
-        story.extend([image,PageBreak(),Paragraph('Listado de materiales',title),table])
+        story.append(image)
+        if filas_soportes:
+            encabezado = ['Tramo', 'Desde', 'Hasta', 'Distancia sobre eje (mm)', 'Comentario desde', 'Comentario hasta']
+            tabla_soportes = Table(
+                [[p(celda) for celda in fila] for fila in [encabezado, *filas_soportes]],
+                colWidths=[30*mm, 27*mm, 27*mm, 34*mm, 71*mm, 71*mm],
+                repeatRows=1,
+            )
+            tabla_soportes.setStyle(TableStyle([
+                ('GRID', (0, 0), (-1, -1), .35, colors.HexColor('#cbdde5')),
+                ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#e5f1ee')),
+                ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+            ]))
+            subtitulo = ParagraphStyle('piping_soportes', parent=body, fontSize=11, leading=15, spaceBefore=6, keepWithNext=True)
+            story.extend([Paragraph('Distancias entre soportes', subtitulo), tabla_soportes])
+        story.extend([PageBreak(),Paragraph('Listado de materiales',title),table])
     story.extend([Spacer(1,3*mm),p('El listado corresponde al piping e incluye las bridas contraparte. Las válvulas se cuentan como conjuntos enflanchados; no incluye materiales internos de los equipos.')])
     if pdf_layout == '2x1':
         story.extend([
-            PageBreak(), Paragraph('Detalle 1 / 2 · Isométrico ampliado', title),
+            PageBreak(), Paragraph('Isométrico ampliado', title),
             p(diseno['title']), Spacer(1, 3 * mm), pdf_image(source, 260 * mm, 150 * mm),
-            PageBreak(), Paragraph('Detalle 2 / 2 · Vistas interrumpidas', title),
-            p(diseno['title']),
-            p('El zigzag indica la porción central omitida. Las cotas corresponden a la longitud real. Vistas sin escala.'),
-            Spacer(1, 3 * mm),
         ])
-        tramos = tramos_interrumpibles(diseno)
-        story.extend(VistaInterrumpida(tramo) for tramo in tramos)
-        if not tramos:
-            story.append(p('El diseño no contiene tramos rectos largos aptos para una vista interrumpida.'))
     elif pdf_layout == '2x2':
         rose = None
         if diseno.get('northRose',{}).get('visible') and w==3200 and h==1800:
@@ -87,38 +124,6 @@ def pdf_piping(diseno,imagen,layout="overview",support_dimensions=False):
                 detail = pdf_image(crop, 260 * mm, 150 * mm)
                 story.extend([PageBreak(),Paragraph('Detalle '+str(row*cols+col+1)+' / '+str(cols*rows_count),title),p(diseno['title']),p('Fila '+str(row+1)+' · columna '+str(col+1)+' · lectura de izquierda a derecha y de arriba hacia abajo · solape 5%'),Spacer(1,3*mm),detail])
     source.close()
-    if support_dimensions:
-        groups={};pipes={c['id']:c for c in diseno['components'] if c['kind']=='pipe'}
-        for support in diseno.get('externalObjects',[]):
-            if support.get('kind')=='support' and support.get('seatPipe') in pipes and type(support.get('seatMM')) in (int,float) and math.isfinite(support['seatMM']) and 0<=support['seatMM']<=pipes[support['seatPipe']]['lengthMM']:groups.setdefault(support['seatPipe'],[]).append(support)
-        hosts={c['id']:c['tag'] for c in diseno['components']};dimension_rows=[]
-        for host,supports in groups.items():
-            if host not in hosts:continue
-            supports.sort(key=lambda x:(x['seatMM'],x['id']))
-            for a,b in zip(supports,supports[1:]):dimension_rows.append([p(hosts[host]),p(a['tag']),p(b['tag']),p(f"{b['seatMM']-a['seatMM']:.1f}")])
-        if dimension_rows:
-            table=Table([[p(x) for x in ['TRAMO','DESDE SOPORTE','HASTA SOPORTE','DISTANCIA SOBRE EJE (mm)']]]+dimension_rows,colWidths=[50*mm,60*mm,60*mm,90*mm],repeatRows=1)
-            table.setStyle(TableStyle([('GRID',(0,0),(-1,-1),.35,colors.HexColor('#cbdde5')),('BACKGROUND',(0,0),(-1,0),colors.HexColor('#e5f1ee'))]))
-            story.extend([PageBreak(),Paragraph('Cotas entre soportes',title),p('Soportes consecutivos asignados al mismo tramo. Distancias sobre el eje de la tubería; no corresponden a distancias proyectadas en el papel.'),Spacer(1,4*mm),table])
-    if diseno.get('repairs') or diseno.get('annotations'):
-        story.extend([PageBreak(),Paragraph('Reparaciones y marcas de inspección',title)])
-        if diseno.get('repairs'):
-            from piping_details import REPAIRS
-            hosts={c['id']:c['tag'] for c in diseno['components']}
-            detail=[[p(x) for x in ['TAG','REPARACIÓN','TRAMO','POSICIÓN / DIMENSIONES','COMENTARIO']]]
-            for repair in diseno['repairs']:
-                dims=f"Inicio {repair['startMM']:g} mm · largo {repair['lengthMM']:g} mm · espesor {repair['thicknessMM']:g} mm"
-                if repair['type']=='patch':dims+=f" · cobertura {repair['coverageDeg']:g}°"
-                detail.append([p(repair['tag']),p(REPAIRS[repair['type']]),p(hosts[repair['hostId']]),p(dims),p(repair['comment'])])
-            repairs_table=Table(detail,colWidths=[24*mm,44*mm,25*mm,76*mm,98*mm],repeatRows=1)
-            repairs_table.setStyle(TableStyle([('BACKGROUND',(0,0),(-1,0),colors.HexColor('#e5f1ee')),('GRID',(0,0),(-1,-1),.35,colors.HexColor('#cbdde5')),('VALIGN',(0,0),(-1,-1),'TOP'),('TOPPADDING',(0,0),(-1,-1),6),('BOTTOMPADDING',(0,0),(-1,-1),6)]))
-            story.extend([Paragraph('Registro de reparaciones',title),repairs_table,Spacer(1,5*mm)])
-        if diseno.get('annotations'):
-            hosts={c['id']:c['tag'] for c in diseno['components']};hosts.update({e['id']:e['tag'] for e in diseno.get('equipments',[])})
-            detail=[[p(x) for x in ['REFERENCIA','ELEMENTO','COMENTARIO']]]+[[p(a['number']),p(hosts[a['hostId']]),p(a['text'])] for a in diseno['annotations']]
-            marks_table=Table(detail,colWidths=[27*mm,45*mm,195*mm],repeatRows=1)
-            marks_table.setStyle(TableStyle([('BACKGROUND',(0,0),(-1,0),colors.HexColor('#e5f1ee')),('GRID',(0,0),(-1,-1),.35,colors.HexColor('#cbdde5')),('VALIGN',(0,0),(-1,-1),'TOP'),('TOPPADDING',(0,0),(-1,-1),6),('BOTTOMPADDING',(0,0),(-1,-1),6)]))
-            story.extend([Paragraph('Referencias del dibujo',title),marks_table])
     def pie(canvas,doc):
         canvas.saveState();canvas.setFont('Helvetica',7);canvas.setFillColor(colors.HexColor('#607c8e'));canvas.drawString(15*mm,8*mm,'Jndigital · '+datetime.now(ZoneInfo('America/Santiago')).strftime('%d-%m-%Y'));canvas.drawRightString(282*mm,8*mm,f'Página {doc.page}');canvas.restoreState()
     doc.build(story,onFirstPage=pie,onLaterPages=pie);return output.getvalue()
@@ -209,10 +214,10 @@ def mostrar_piping(validar_equipo=None):
                 image=value.get('image','')
                 if not isinstance(image,str) or not image.startswith('data:image/png;base64,') or len(image)>11_000_000:raise ValueError('Captura no válida.')
                 content=base64.b64decode(image.split(',',1)[1],validate=True)
-                layout=value.get('pdfLayout','overview');dimensions=value.get('supportDimensions',False) is True
-                fingerprint=hashlib.sha256(json.dumps(design,sort_keys=True).encode()+content+json.dumps([layout,dimensions]).encode()).hexdigest()
+                layout = value.get('pdfLayout', 'overview')
+                fingerprint=hashlib.sha256(json.dumps(design,sort_keys=True).encode() + content + json.dumps(layout).encode()).hexdigest()
                 if st.session_state.get('jn_piping_capture_fingerprint')!=fingerprint:
-                    st.session_state['jn_piping_pdf'] = (pdf_piping(design, content, layout, dimensions), design['title'])
+                    st.session_state['jn_piping_pdf'] = (pdf_piping(design, content, layout), design['title'])
                     st.session_state['jn_piping_capture_fingerprint'] = fingerprint
         except (ValueError, TypeError, KeyError, OSError, LayoutError) as error:
             message = str(error)

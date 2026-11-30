@@ -173,6 +173,7 @@ function refreshExternalUI(){
  if(!active){externalFormObject=null;return;}
  const tank=active.kind==='tank';
  $('external-seat').hidden=tank;
+ $('support-comment-field').hidden=tank;
  $('external-a-label').textContent=tank?'Diámetro (mm)':'Largo (mm)';
  $('external-b-label').textContent=tank?'Ancho de escalera (mm)':'Ancho (mm)';
  const pipes=result.nodes.filter(node=>node.kind==='pipe');
@@ -185,6 +186,7 @@ function refreshExternalUI(){
  if(externalFormObject===serialized)return;
  externalFormObject=serialized;
  $('external-tag').value=active.tag;
+ $('support-comment').value=active.comment || '';
  $('support-guides-in-side').value=active.inletGuideSide||'both';
  $('support-guides-in').checked=active.inletGuides===true;
  $('support-guides-side').value=active.outletGuideSide||'both';
@@ -1226,6 +1228,15 @@ $('external-fields').addEventListener('change',guard(event=>{
  }
  updateExternalField(field);
 }));
+$('support-comment').addEventListener('change', () => {
+ const comment = $('support-comment').value.trim();
+ const id = selectedExternalId;
+ const support = (design.externalObjects || []).find(object => object.id === id && object.kind === 'support');
+ if (!support || (support.comment || '') === comment) return;
+ mutate(next => {
+  next.externalObjects.find(object => object.id === id).comment = comment;
+ });
+});
 $('external-snap').onclick=guard(()=>applyExternal(true));
 $('external-remove').onclick=()=>{
  if(!selectedExternalId)return;
@@ -1360,7 +1371,7 @@ $('pdf').onclick = async () => {
    $('pdf').disabled = false;
    pdfStatus('El servidor aún no confirma el PDF. Puedes volver a intentarlo.', true);
   }, 45000);
-  notify('export_pdf', {eventId, image, pdfLayout: $('pdf-layout').value, supportDimensions: $('support-dimensions').checked});
+  notify('export_pdf', {eventId, image, pdfLayout: $('pdf-layout').value});
  } catch (error) {
   finishPdfExport(error.message, true);
  }

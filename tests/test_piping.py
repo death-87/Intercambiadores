@@ -178,7 +178,7 @@ class PipingTests(unittest.TestCase):
         broken=copy.deepcopy(design);broken['equipments'][0]['asset']['data']['images']=[{'url':'https://example.com/image'}]
         with self.assertRaises(ValueError):validar_piping(broken)
 
-    def test_pdf_con_reparaciones_y_marcas(self):
+    def test_pdf_omite_registros_de_inspeccion(self):
         from PIL import Image
         from pypdf import PdfReader
         from piping import pdf_piping
@@ -188,10 +188,9 @@ class PipingTests(unittest.TestCase):
         buf=io.BytesIO();Image.new('RGB',(100,60),'white').save(buf,format='PNG')
         reader=PdfReader(io.BytesIO(pdf_piping(design,buf.getvalue())))
         text='\n'.join(page.extract_text() for page in reader.pages)
-        self.assertGreaterEqual(len(reader.pages),2)
-        self.assertIn('RB-01',text)
-        self.assertIn('Refuerzo soldado',text)
-        self.assertIn('Verificar pérdida de espesor',text)
+        self.assertNotIn('Reparaciones y marcas de inspección', text)
+        self.assertNotIn('Registro de reparaciones', text)
+        self.assertNotIn('Verificar pérdida de espesor', text)
 
     def test_pdf_detalles_y_cotas_soportes(self):
         from PIL import Image
@@ -202,7 +201,7 @@ class PipingTests(unittest.TestCase):
         design['northRose']={'visible':True,'locked':True,'angleDeg':35}
         design['externalObjects']=[{'id':str(i),'tag':'SOP-'+str(i),'kind':'support','a':200,'b':400,'height':100,'position':[i*100,0,0],'rotation':[0,0,0],'seatPipe':'p1','seatMM':i*100} for i in (1,2)]
         buf=io.BytesIO();Image.new('RGB',(3200,1800),'white').save(buf,format='PNG')
-        reader=PdfReader(io.BytesIO(pdf_piping(design,buf.getvalue(),'2x2',True)))
+        reader=PdfReader(io.BytesIO(pdf_piping(design,buf.getvalue(),'2x2')))
         text='\n'.join(page.extract_text() for page in reader.pages)
         self.assertEqual(len(reader.pages),6)
         self.assertIn('Detalle 4 / 4',text)
@@ -212,27 +211,32 @@ class PipingTests(unittest.TestCase):
         invalid=copy.deepcopy(design);invalid['northRose']['angleDeg']=float('nan')
         with self.assertRaises(ValueError):validar_piping(invalid)
 
-    def test_pdf_vista_interrumpida(self):
+    def test_pdf_tabla_de_soportes_debajo_del_isometrico(self):
         from PIL import Image
         from pypdf import PdfReader
-        from piping import pdf_piping
-        from piping_pdf_breaks import tramos_interrumpibles
+        from piping import filas_distancias_soportes, pdf_piping
 
         design = copy.deepcopy(self.design)
-        tramo = design['components'][0]
-        tramo.update(tag='TUBO-LARGO', lengthMM=12345)
+        design['externalObjects'] = [
+            {'id': str(i), 'tag': f'SP{i}', 'kind': 'support', 'a': 200, 'b': 400,
+             'height': 100, 'position': [i * 100, 0, 0], 'rotation': [0, 0, 0],
+             'seatPipe': 'p1', 'seatMM': i * 100, 'comment': f'Comentario del SP{i}'}
+            for i in (3, 1, 2)
+        ]
+        filas = filas_distancias_soportes(design)
+        self.assertEqual([fila[1:4] for fila in filas], [
+            ['SP1', 'SP2', '100.0'], ['SP2', 'SP3', '100.0'],
+        ])
         buf = io.BytesIO()
-        Image.new('RGB', (320, 180), 'white').save(buf, format='PNG')
+        Image.new('RGB', (3200, 1800), 'white').save(buf, format='PNG')
         reader = PdfReader(io.BytesIO(pdf_piping(design, buf.getvalue(), '2x1')))
-        self.assertEqual(len(reader.pages), 3)
-        self.assertIn('Isométrico ampliado', reader.pages[1].extract_text())
-        detail = reader.pages[2].extract_text()
-        self.assertIn('Vistas interrumpidas', detail)
-        self.assertIn('TUBO-LARGO', detail)
-        self.assertIn('12345 mm', detail)
-        self.assertEqual(tramo['lengthMM'], 12345)
-        tramo['pipeCurveDeg'] = 25
-        self.assertNotIn(tramo, tramos_interrumpibles(design))
+        first_page = reader.pages[0].extract_text()
+        self.assertTrue(reader.pages[0].images)
+        self.assertIn('Distancias entre soportes', first_page)
+        self.assertIn('Comentario del SP3', first_page)
+        text = '\n'.join(page.extract_text() for page in reader.pages)
+        self.assertIn('Isométrico ampliado', text)
+        self.assertNotIn('Vistas interrumpidas', text)
 
     def test_exportacion_pdf(self):
         from PIL import Image

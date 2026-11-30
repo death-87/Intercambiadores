@@ -10,6 +10,9 @@ export function validateExternalObjects(objects=[]){
    !Object.hasOwn(EXTERNAL_TYPES,object.kind)||typeof object.tag!=='string'||!object.tag.trim()||object.tag.length>60)
    throw Error('Identificación de elemento externo inválida.');
   ids.add(object.id);
+  if(object.kind==='support' && Object.hasOwn(object,'comment') &&
+     (typeof object.comment!=='string'||Array.from(object.comment).length>500))
+   throw Error('El comentario del soporte admite hasta 500 caracteres.');
   for(const [key,limit] of [['position',10000000],['rotation',360]]){
    const values=object[key];
    if(!Array.isArray(values)||values.length!==3||values.some(value=>!Number.isFinite(value)||Math.abs(value)>limit))
