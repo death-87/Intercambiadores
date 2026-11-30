@@ -203,6 +203,9 @@ def validar_piping(diseno):
         if c['kind'] in ('tee','pipe') and puerto=='origin':puertos[c['id']+':in']=(inlet_nps,'plain',rating)
         ids.add(c['id']);usados.add(puerto)
     validar_detalles(diseno)
+    if 'northRose' in diseno:
+        n=diseno['northRose']
+        if not isinstance(n,dict) or type(n.get('visible')) is not bool or type(n.get('locked')) is not bool or type(n.get('angleDeg')) not in (int,float) or not math.isfinite(n['angleDeg']) or abs(n['angleDeg'])>360:raise ValueError('Orientación de rosa inválida.')
     if 'supportsLocked' in diseno and type(diseno['supportsLocked']) is not bool:raise ValueError('Estado de bloqueo de soportes inválido.')
     validar_elementos_externos(diseno.get('externalObjects', []))
     return diseno

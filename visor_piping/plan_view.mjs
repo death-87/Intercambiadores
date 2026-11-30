@@ -1,3 +1,4 @@
+import {supportDimensions} from './support_dimensions.mjs';
 import {elbowRadius} from './model.mjs';
 import {pipeFrame} from './pipe_path.mjs';
 import {annotationPoint} from './details.mjs';
@@ -51,7 +52,7 @@ export function createPlanView(canvas, select) {
       ...(node.branch ? [{id:node.id, kind:'components', path:[node.center,node.branch.position]}] : []),
     ]);
     const markers = [
-      ...layout.nodes.filter(node=>node.weldTag).map(node=>({id:node.id,kind:'welds',tag:node.weldTag,path:[node.start]})),
+      ...layout.nodes.filter(node=>node.weldTag||node.origin.id!=='origin'&&node.origin.endType==='plain'&&!node.hideInletWeld).map(node=>({id:node.id,kind:'welds',tag:node.weldTag,path:[node.start]})),
       ...(design.externalObjects || []).map(object=>({id:object.id,kind:object.kind==='support'?'supports':'external',tag:object.tag,path:[object.position]})),
       ...(design.equipments || []).map(equipment=>({id:equipment.id,kind:'equipment',tag:equipment.tag,path:[equipment.position]})),
       ...(design.annotations || []).map(annotation=>({id:annotation.id,kind:'annotations',tag:annotation.number,path:[annotationPoint(annotation,layout,design)]})),
@@ -142,9 +143,10 @@ export function createPlanView(canvas, select) {
         context.lineWidth=2;
         context.strokeRect(x-8,y-8,16,16);
       }
-      if((options.labels && item.kind!=='ports') || active(item)) label(item.tag,x,y+(item.kind==='welds'?-12:20),color,active(item));
+      if((item.kind==='supports'?options.supportTags:options.labels&&item.kind!=='ports') || active(item)) label(item.tag,x,y+(item.kind==='welds'?-12:20),color,active(item));
       hitTargets.push({...item,path:[[x,y]]});
     }
+    if(options.supportDimensions)for(const dim of supportDimensions(design,layout)){const pts=dim.points.map(project),offset=35;stroke(pts.map(([x,y])=>[x,y+offset]),colors.ink,1);for(const p of [pts[0],pts.at(-1)])stroke([p,[p[0],p[1]+offset+5]],colors.ink,1);label('eje '+number.format(dim.distance)+' mm',pts[12][0],pts[12][1]+offset+16,colors.ink,true);}
     if(options.preview){
       const [x,y]=project(options.preview);
       if(x>=0&&x<=width&&y>=24&&y<=height-34){

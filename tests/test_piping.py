@@ -193,6 +193,25 @@ class PipingTests(unittest.TestCase):
         self.assertIn('Refuerzo soldado',text)
         self.assertIn('Verificar pérdida de espesor',text)
 
+    def test_pdf_detalles_y_cotas_soportes(self):
+        from PIL import Image
+        from pypdf import PdfReader
+        from piping import pdf_piping
+        subprocess.run(['node',str(ROOT/'tests'/'support_dimensions.mjs')],check=True,capture_output=True,text=True)
+        design=copy.deepcopy(self.design)
+        design['northRose']={'visible':True,'locked':True,'angleDeg':35}
+        design['externalObjects']=[{'id':str(i),'tag':'SOP-'+str(i),'kind':'support','a':200,'b':400,'height':100,'position':[i*100,0,0],'rotation':[0,0,0],'seatPipe':'p1','seatMM':i*100} for i in (1,2)]
+        buf=io.BytesIO();Image.new('RGB',(3200,1800),'white').save(buf,format='PNG')
+        reader=PdfReader(io.BytesIO(pdf_piping(design,buf.getvalue(),'2x2',True)))
+        text='\n'.join(page.extract_text() for page in reader.pages)
+        self.assertEqual(len(reader.pages),6)
+        self.assertIn('Detalle 4 / 4',text)
+        self.assertIn('SOP-1',text)
+        self.assertIn('100.0',text)
+        with self.assertRaises(ValueError):pdf_piping(design,buf.getvalue(),'invalid')
+        invalid=copy.deepcopy(design);invalid['northRose']['angleDeg']=float('nan')
+        with self.assertRaises(ValueError):validar_piping(invalid)
+
     def test_exportacion_pdf(self):
         from PIL import Image
         from pypdf import PdfReader

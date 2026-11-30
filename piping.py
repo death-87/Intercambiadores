@@ -1,6 +1,7 @@
 """Piping e isométricos: diseño local y exportaciones, sin servicios externos."""
 import base64
 import hashlib
+import math
 import uuid
 import json
 import re
@@ -20,12 +21,14 @@ from piping_core import validar_piping,materiales_piping
 from visor_piping import declarar_piping
 
 
-def pdf_piping(diseno,imagen):
+def pdf_piping(diseno,imagen,layout="overview",support_dimensions=False):
     validar_piping(diseno)
+    pdf_layout=layout
     if not isinstance(imagen,bytes) or len(imagen)>8_000_000 or not imagen.startswith(b'\x89PNG\r\n\x1a\n'):
         raise ValueError('La captura del isométrico no es válida.')
     reader=ImageReader(BytesIO(imagen));w,h=reader.getSize()
     if w*h>8_000_000:raise ValueError('La captura excede el tamaño admitido.')
+    if layout not in ('overview','2x1','2x2'):raise ValueError('Distribución PDF inválida.')
     output=BytesIO();doc=SimpleDocTemplate(output,pagesize=landscape(A4),leftMargin=15*mm,rightMargin=15*mm,topMargin=13*mm,bottomMargin=15*mm,title=diseno['title'],author='Jndigital')
     styles=getSampleStyleSheet();body=ParagraphStyle('piping_body',parent=styles['Normal'],fontSize=8,leading=11,textColor=colors.HexColor('#244255'));title=ParagraphStyle('piping_title',parent=styles['Heading1'],fontSize=18,leading=22,textColor=colors.HexColor('#17394c'))
     def p(v):return Paragraph(escape(str(v)),body)
@@ -45,6 +48,34 @@ def pdf_piping(diseno,imagen):
     else:
         story.extend([image,PageBreak(),Paragraph('Listado de materiales',title),table])
     story.extend([Spacer(1,3*mm),p('El listado corresponde al piping e incluye las bridas contraparte. Las válvulas se cuentan como conjuntos enflanchados; no incluye materiales internos de los equipos.')])
+    if pdf_layout!='overview':
+        from PIL import Image as PILImage
+        source=PILImage.open(BytesIO(imagen));rose=None
+        if diseno.get('northRose',{}).get('visible') and w==3200 and h==1800:
+            from PIL import ImageDraw
+            rose=source.crop((2880,1480,3180,1780));source=source.copy();ImageDraw.Draw(source).rectangle((2880,1480,3180,1780),fill='white')
+        cols,rows_count=(2,1) if pdf_layout=='2x1' else (2,2)
+        for row in range(rows_count):
+            for col in range(cols):
+                # 5% de solape para conservar referencias junto a los bordes.
+                crop=source.crop((max(0,int(w*(col/cols-.025))),max(0,int(h*(row/rows_count-.025))),min(w,int(w*((col+1)/cols+.025))),min(h,int(h*((row+1)/rows_count+.025)))))
+                if rose is not None:crop.paste(rose.resize((200,200)),(max(0,crop.width-210),max(0,crop.height-210)))
+                buf=BytesIO();crop.save(buf,format='PNG');cw,ch=crop.size
+                detail=Image(BytesIO(buf.getvalue()),width=260*mm,height=260*mm*ch/cw);detail._restrictSize(260*mm,150*mm)
+                story.extend([PageBreak(),Paragraph('Detalle '+str(row*cols+col+1)+' / '+str(cols*rows_count),title),p(diseno['title']),p('Fila '+str(row+1)+' · columna '+str(col+1)+' · lectura de izquierda a derecha y de arriba hacia abajo · solape 5%'),Spacer(1,3*mm),detail])
+    if support_dimensions:
+        groups={};pipes={c['id']:c for c in diseno['components'] if c['kind']=='pipe'}
+        for support in diseno.get('externalObjects',[]):
+            if support.get('kind')=='support' and support.get('seatPipe') in pipes and type(support.get('seatMM')) in (int,float) and math.isfinite(support['seatMM']) and 0<=support['seatMM']<=pipes[support['seatPipe']]['lengthMM']:groups.setdefault(support['seatPipe'],[]).append(support)
+        hosts={c['id']:c['tag'] for c in diseno['components']};dimension_rows=[]
+        for host,supports in groups.items():
+            if host not in hosts:continue
+            supports.sort(key=lambda x:(x['seatMM'],x['id']))
+            for a,b in zip(supports,supports[1:]):dimension_rows.append([p(hosts[host]),p(a['tag']),p(b['tag']),p(f"{b['seatMM']-a['seatMM']:.1f}")])
+        if dimension_rows:
+            table=Table([[p(x) for x in ['TRAMO','DESDE SOPORTE','HASTA SOPORTE','DISTANCIA SOBRE EJE (mm)']]]+dimension_rows,colWidths=[50*mm,60*mm,60*mm,90*mm],repeatRows=1)
+            table.setStyle(TableStyle([('GRID',(0,0),(-1,-1),.35,colors.HexColor('#cbdde5')),('BACKGROUND',(0,0),(-1,0),colors.HexColor('#e5f1ee'))]))
+            story.extend([PageBreak(),Paragraph('Cotas entre soportes',title),p('Soportes consecutivos asignados al mismo tramo. Distancias sobre el eje de la tubería; no corresponden a distancias proyectadas en el papel.'),Spacer(1,4*mm),table])
     if diseno.get('repairs') or diseno.get('annotations'):
         story.extend([PageBreak(),Paragraph('Reparaciones y marcas de inspección',title)])
         if diseno.get('repairs'):
@@ -136,9 +167,10 @@ def mostrar_piping(validar_equipo=None):
                 image=value.get('image','')
                 if not isinstance(image,str) or not image.startswith('data:image/png;base64,') or len(image)>11_000_000:raise ValueError('Captura no válida.')
                 content=base64.b64decode(image.split(',',1)[1],validate=True)
-                fingerprint=hashlib.sha256(json.dumps(design,sort_keys=True).encode()+content).hexdigest()
+                layout=value.get('pdfLayout','overview');dimensions=value.get('supportDimensions',False) is True
+                fingerprint=hashlib.sha256(json.dumps(design,sort_keys=True).encode()+content+json.dumps([layout,dimensions]).encode()).hexdigest()
                 if st.session_state.get('jn_piping_capture_fingerprint')!=fingerprint:
-                    st.session_state['jn_piping_pdf']=(hashlib.sha256(json.dumps(design,sort_keys=True).encode()).hexdigest(),pdf_piping(design,content));st.session_state['jn_piping_capture_fingerprint']=fingerprint
+                    st.session_state['jn_piping_pdf']=(hashlib.sha256(json.dumps(design,sort_keys=True).encode()).hexdigest(),pdf_piping(design,content,layout,dimensions));st.session_state['jn_piping_capture_fingerprint']=fingerprint
         except (ValueError,TypeError,KeyError) as e:st.error('No se pudo procesar el diseño: '+str(e))
     design=st.session_state.get('jn_piping_design')
     if design:
