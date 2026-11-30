@@ -826,7 +826,26 @@ function renderModel(){
  for(const p of result.freePorts){if(p.id!=='origin')label(p.label,add(p.position,mul(normal(p.axis),Math.max(80,totalSize*.035))));const r=Math.max(8,Math.min(40,totalSize*.012)),m=mesh(new THREE.SphereGeometry(r,20,16),new THREE.MeshStandardMaterial({color:p.id===activePort?0xf7a73b:0x20b99d,emissive:p.id===activePort?0x422200:0x003329}),portsGroup);m.position.copy(v(p.position));m.userData.portId=p.id;}
  labelsGroup.visible=labelsVisible;grid.scale.setScalar(Math.max(1,totalSize/6000));axes.scale.setScalar(Math.max(1,totalSize/2000));highlight();
 }
-function highlight(){refreshElementColor();workspace.draw();if(!renderer)return;model.traverse(o=>{if(o.isMesh&&o.material){const id=o.parent?.userData.id;/* Materiales compartidos se mantienen neutros; la selección usa un recuadro. */}});const old=scene.getObjectByName('selection-box');if(old){scene.remove(old);old.geometry.dispose();old.material.dispose();}if(selected||selectedEquipmentId||selectedRepairId){const group=selected?pipeModel.children.find(g=>g.userData.id===selected):selectedEquipmentId?equipmentModel.children.find(g=>g.userData.equipmentId===selectedEquipmentId):repairsGroup.children.find(g=>g.userData.repairId===selectedRepairId);if(group){const box=new THREE.BoxHelper(group,0xffc66d);box.name='selection-box';scene.add(box);}}}
+function refreshWeldedLength(){
+ const nodes=new Map(result.nodes.map(node=>[node.id,node]));
+ let current=nodes.get(selected);
+ const end=current;
+ let total=0;
+ let firstPipe;
+ const visited=new Set();
+ while(current&&!visited.has(current.id)){
+  visited.add(current.id);
+  if(current.kind==='pipe'){
+   total+=current.length;
+   firstPipe=current;
+  }
+  if(current.origin.endType!=='plain'||current.hideInletWeld||current.adapter)break;
+  current=nodes.get(current.parentPort?.split(':',1)[0]);
+ }
+ weldedLength.hidden=!firstPipe;
+ weldedLength.textContent=firstPipe?'Largo de tubería soldada · '+firstPipe.tag+' → '+end.tag+' · '+(total/1000).toLocaleString('es-CL',{maximumFractionDigits:3})+' m':'';
+}
+function highlight(){refreshWeldedLength();refreshElementColor();workspace.draw();if(!renderer)return;model.traverse(o=>{if(o.isMesh&&o.material){const id=o.parent?.userData.id;/* Materiales compartidos se mantienen neutros; la selección usa un recuadro. */}});const old=scene.getObjectByName('selection-box');if(old){scene.remove(old);old.geometry.dispose();old.material.dispose();}if(selected||selectedEquipmentId||selectedRepairId){const group=selected?pipeModel.children.find(g=>g.userData.id===selected):selectedEquipmentId?equipmentModel.children.find(g=>g.userData.equipmentId===selectedEquipmentId):repairsGroup.children.find(g=>g.userData.repairId===selectedRepairId);if(group){const box=new THREE.BoxHelper(group,0xffc66d);box.name='selection-box';scene.add(box);}}}
 function arrangeLabels(){
  if(!labelsVisible)return;
  camera.updateMatrixWorld();const size=renderer.getSize(new THREE.Vector2()),w=size.x,h=size.y,units=(camera.top-camera.bottom)/camera.zoom/h,font=capturing?22:13,occupied=[];
@@ -1218,6 +1237,10 @@ const elementColorLabel=document.createElement('label');
 elementColorLabel.append('Color ',elementColorInput);
 elementColorControls.append(elementColorLabel,elementColorReset);
 scaleSelect.after(elementColorControls);
+const weldedLength=document.createElement('output');
+weldedLength.hidden=true;
+weldedLength.setAttribute('aria-label','Largo de tubería soldada');
+elementColorControls.after(weldedLength);
 const scaleBar=document.createElement('div');
 scaleBar.setAttribute('aria-label','Regla gráfica');
 Object.assign(scaleBar.style,{position:'absolute',left:'14px',bottom:'14px',pointerEvents:'none',color:'#EDF2F6',background:'#202A34',padding:'4px 8px',fontSize:'12px',whiteSpace:'nowrap'});
