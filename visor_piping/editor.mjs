@@ -415,7 +415,9 @@ function syncEquipmentModels(){
 function drawBallValve(n,f,finish,group){
  const od=n.odMM,axis=n.axis,up=n.normal,side=norm(cross(axis,up));
  const cast=new THREE.MeshStandardMaterial({color:0x9ca5ab,metalness:.56,roughness:.48,side:THREE.DoubleSide});
- const blue=new THREE.MeshStandardMaterial({color:0x1766be,metalness:.24,roughness:.39});
+ cast.userData.valveBody=true;
+
+ const blue=new THREE.MeshStandardMaterial({color:0x193a74,metalness:.24,roughness:.39});
  const seat=add(n.start,mul(axis,f.lengthMM));
  const halfRun=Math.hypot(...sub(finish,seat))/2;
  tube(seat,finish,od,group,cast);
@@ -477,6 +479,8 @@ function drawThread(point,axis,od,parent,female=false,socketMaterial=valveMat){
 function drawThreadedRV(n,group){
  const od=n.odMM,outOD=item(catalog,n.endNps).odMM;
  const castMat=new THREE.MeshStandardMaterial({color:0x52595c,metalness:.52,roughness:.65});
+ castMat.userData.valveBody=true;
+
  const sealMat=new THREE.MeshStandardMaterial({color:0xc54427,roughness:.58});
  const atHeight=h=>add(n.start,mul(n.axis,h));
  const bodyStart=threadDepth(od),shoulder=n.length*.53,collarTop=n.length*.58;
@@ -532,6 +536,8 @@ function drawFlangedGate(n,f,finish,group){
  const od=n.odMM,up=n.normal,side=norm(cross(n.axis,up));
  const seat=add(n.start,mul(n.axis,f.lengthMM));
  const cast=new THREE.MeshStandardMaterial({color:0xadb2b6,metalness:.58,roughness:.48,side:THREE.DoubleSide});
+ cast.userData.valveBody=true;
+
  const machined=new THREE.MeshStandardMaterial({color:0xc5cbd0,metalness:.67,roughness:.29});
  const at=h=>add(n.center,mul(up,h*od));
  tube(seat,finish,od,group,cast);
@@ -568,15 +574,16 @@ function drawFlangedGate(n,f,finish,group){
  cylinder(at(2.30),at(2.52),od*.29,cast,group).name='Cabezal del puente';
  cylinder(at(1.49),at(2.93),od*.072,machined,group).name='Vástago ascendente';
  const wheelCenter=at(2.69);
- const wheel=mesh(new THREE.TorusGeometry(od*.87,od*.051,12,64),machined,group);
- wheel.name='Volante metálico de tres radios';
+ const wheelMaterial=new THREE.MeshStandardMaterial({color:0x193a74,metalness:.34,roughness:.42});
+ const wheel=mesh(new THREE.TorusGeometry(od*.87,od*.051,12,64),wheelMaterial,group);
+ wheel.name='Volante azul oscuro de tres radios';
  wheel.position.copy(v(wheelCenter));
  wheel.quaternion.setFromUnitVectors(zaxis,v(up));
- cylinder(at(2.53),at(2.79),od*.18,machined,group).name='Cubo del volante';
+ cylinder(at(2.53),at(2.79),od*.18,wheelMaterial,group).name='Cubo del volante';
  for(let i=0;i<3;i++){
   const angle=i*2*Math.PI/3;
   const radial=add(mul(n.axis,Math.cos(angle)),mul(side,Math.sin(angle)));
-  cylinder(add(at(2.58),mul(radial,od*.11)),add(wheelCenter,mul(radial,od*.86)),od*.050,machined,group);
+  cylinder(add(at(2.58),mul(radial,od*.11)),add(wheelCenter,mul(radial,od*.86)),od*.050,wheelMaterial,group);
  }
 }
 function drawPressureGauge(n,group){
@@ -626,6 +633,8 @@ function drawPressureGauge(n,group){
 function drawFlangedPSV(n,inletFlange,finish,group){
  const od=n.odMM,axis=n.axis,outlet=n.endAxis,side=norm(cross(axis,outlet));
  const cast=new THREE.MeshStandardMaterial({color:0x66737b,metalness:.40,roughness:.62,side:THREE.DoubleSide});
+ cast.userData.valveBody=true;
+
  const sealMaterial=new THREE.MeshStandardMaterial({color:0xb9472c,roughness:.62});
  const at=h=>add(n.start,mul(axis,h));
  const centerHeight=dot(sub(n.center,n.start),axis);
@@ -711,8 +720,8 @@ function drawValve(n,f,group){
  const body=mesh(['globe','check'].includes(n.valveType)?new THREE.SphereGeometry(n.odMM*.85,32,24):n.valveType==='butterfly'?new THREE.CylinderGeometry(n.odMM*.95,n.odMM*.95,n.odMM*.35,40):new THREE.BoxGeometry(n.odMM*1.8,n.odMM*1.4,n.odMM*1.8),valveMat,group);body.position.copy(v(n.center));body.quaternion.setFromUnitVectors(yaxis,v(n.axis));
  if(n.valveType==='check'){cylinder(add(n.center,mul(n.normal,n.odMM*.65)),add(n.center,mul(n.normal,n.odMM)),n.odMM*.7,flangeMat,group);return;}
  const stemStart=add(n.center,mul(n.normal,n.odMM*.6)),stemEnd=add(n.center,mul(n.normal,n.odMM*2.5));cylinder(stemStart,stemEnd,n.odMM*.09,nutMat,group);
- if(['gate','globe'].includes(n.valveType)){cylinder(stemStart,add(n.center,mul(n.normal,n.odMM*1.5)),n.odMM*.35,valveMat,group);const wheel=mesh(new THREE.TorusGeometry(n.odMM*.7,n.odMM*.07,10,40),valveMat,group);wheel.position.copy(v(stemEnd));wheel.quaternion.setFromUnitVectors(zaxis,v(n.normal));for(const a of [0,Math.PI/2]){const side=add(mul(n.axis,Math.cos(a)*n.odMM*.65),mul(cross(n.normal,n.axis),Math.sin(a)*n.odMM*.65));cylinder(sub(stemEnd,side),add(stemEnd,side),n.odMM*.04,valveMat,group);}}
- else cylinder(stemEnd,add(stemEnd,mul(n.axis,n.odMM*2)),n.odMM*.10,valveMat,group);
+ if(['gate','globe'].includes(n.valveType)){const wheelMaterial=new THREE.MeshStandardMaterial({color:0x193a74,metalness:.34,roughness:.42});cylinder(stemStart,add(n.center,mul(n.normal,n.odMM*1.5)),n.odMM*.35,valveMat,group);const wheel=mesh(new THREE.TorusGeometry(n.odMM*.7,n.odMM*.07,10,40),wheelMaterial,group);wheel.position.copy(v(stemEnd));wheel.quaternion.setFromUnitVectors(zaxis,v(n.normal));for(const a of [0,Math.PI/2]){const side=add(mul(n.axis,Math.cos(a)*n.odMM*.65),mul(cross(n.normal,n.axis),Math.sin(a)*n.odMM*.65));cylinder(sub(stemEnd,side),add(stemEnd,side),n.odMM*.04,wheelMaterial,group);}}
+ else cylinder(stemEnd,add(stemEnd,mul(n.axis,n.odMM*2)),n.odMM*.10,nutMat,group);
 }
 function drawElbolet(n,group){
  const host=n.origin.elbowSurface,od=item(catalog,n.outNps).odMM,axis=n.axis,u=normal(axis),b=cross(axis,u),steps=64;
@@ -736,11 +745,12 @@ function openElboletBores(geometry,elbow){
  }
  geometry.setIndex(kept);return geometry;
 }
-function colorPipeGroup(group,color){
+function colorPipeGroup(group,color,valveBodyOnly=false){
  const variants=new Map();
  group.traverse(object=>{
   const material=object.material;
   if(!object.isMesh||!material?.color||material.map)return;
+  if(valveBodyOnly&&material!==valveMat&&!material.userData.valveBody)return;
   if(!shared.has(material)){material.color.set(color);return;}
   if(!variants.has(material)){
    const tinted=material.clone();
@@ -798,7 +808,7 @@ function renderModel(){
   else if(n.kind==='valve')drawValve(n,f,group);
   const component=componentsById.get(n.id);
   const color=component?.elementColor||savedLineColor(lineRoots.get(n.id));
-  if(color)colorPipeGroup(group,color);
+  if(color)colorPipeGroup(group,color,n.kind==='valve');
   if(component?.weldColor){
    const weld=group.children.find(part=>part.userData.weldComponentId===n.id);
    if(weld){
@@ -1191,7 +1201,7 @@ elementColorReset.type='button';
 elementColorReset.textContent='Restaurar color';
 elementColorReset.onclick=()=>setElementColor(null);
 const elementColorLabel=document.createElement('label');
-elementColorLabel.append('Color de selección ',elementColorInput);
+elementColorLabel.append('Color ',elementColorInput);
 elementColorControls.append(elementColorLabel,elementColorReset);
 scaleSelect.after(elementColorControls);
 const scaleBar=document.createElement('div');
