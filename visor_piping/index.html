@@ -137,7 +137,10 @@
  <div class="buttons"><button id="external-apply" type="button">Aplicar cambios</button><button id="external-remove" type="button">Quitar elemento</button></div>
  <div id="external-seat" hidden>
   <label><input id="support-guides-in" type="checkbox"> Guías en el canto de entrada</label>
+  <label for="support-guides-in-side">Perfiles en el canto de entrada</label><select id="support-guides-in-side"><option value="both">2 · Uno a cada lado</option><option value="left">1 · Izquierdo</option><option value="right">1 · Derecho</option></select>
   <label><input id="support-guides" type="checkbox"> Guías en el canto de salida</label>
+  <label for="support-guides-side">Perfiles en el canto de salida</label><select id="support-guides-side"><option value="both">2 · Uno a cada lado</option><option value="left">1 · Izquierdo</option><option value="right">1 · Derecho</option></select>
+  <small>Lados mirando desde la entrada hacia la salida del tramo.</small>
   <p>Arrastra el soporte hasta el tubo para apoyarlo en su tangente inferior.</p>
   <label for="external-pipe">Tramo para apoyar el soporte</label><select id="external-pipe"></select>
   <label for="external-fraction">Ubicación desde la entrada (%)</label><input id="external-fraction" type="number" min="0" max="100" value="50" step="any">

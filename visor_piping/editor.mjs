@@ -156,7 +156,9 @@ function refreshExternalUI(){
  if(externalFormObject===serialized)return;
  externalFormObject=serialized;
  $('external-tag').value=active.tag;
+ $('support-guides-in-side').value=active.inletGuideSide||'both';
  $('support-guides-in').checked=active.inletGuides===true;
+ $('support-guides-side').value=active.outletGuideSide||'both';
  $('support-guides').checked=active.guides===true;
  if(active.seatPipe && pipes.some(n=>n.id===active.seatPipe)){
   $('external-pipe').value=active.seatPipe;
@@ -197,7 +199,9 @@ function applyExternal(snap=false){
   rotation:axes.map(axis=>externalNumber('external-r'+axis))};
  if(object.kind==='support'){
   object.inletGuides=$('support-guides-in').checked;
+  object.inletGuideSide=$('support-guides-in-side').value;
   object.guides=$('support-guides').checked;
+  object.outletGuideSide=$('support-guides-side').value;
  }
  if(!snap && (object.height!==active.height || [...object.position,...object.rotation].some((v,i)=>v!==[...active.position,...active.rotation][i])))delete object.seatPipe;
  if(snap){
