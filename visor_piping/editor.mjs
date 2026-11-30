@@ -881,7 +881,7 @@ function refreshWeldedLength(){
 }
 function highlight(){refreshWeldedLength();refreshElementColor();workspace.draw();if(!renderer)return;model.traverse(o=>{if(o.isMesh&&o.material){const id=o.parent?.userData.id;/* Materiales compartidos se mantienen neutros; la selección usa un recuadro. */}});const old=scene.getObjectByName('selection-box');if(old){scene.remove(old);old.geometry.dispose();old.material.dispose();}if(selected||selectedEquipmentId||selectedRepairId){const group=selected?pipeModel.children.find(g=>g.userData.id===selected):selectedEquipmentId?equipmentModel.children.find(g=>g.userData.equipmentId===selectedEquipmentId):repairsGroup.children.find(g=>g.userData.repairId===selectedRepairId);if(group){const box=new THREE.BoxHelper(group,0xffc66d);box.name='selection-box';scene.add(box);}}}
 function arrangeLabels(){
- camera.updateMatrixWorld();const size=renderer.getSize(new THREE.Vector2()),w=size.x,h=size.y,units=(camera.top-camera.bottom)/camera.zoom/h,font=capturing?22:13,occupied=[];
+ camera.updateMatrixWorld();const size=renderer.getSize(new THREE.Vector2()),w=size.x,h=size.y,units=(camera.top-camera.bottom)/camera.zoom/h,font=capturing?22:11,occupied=[];
  for(const sprite of [...(labelsVisible?labelsGroup.children:[]),...supportDrawing.children].filter(o=>o.isSprite)){
   const data=sprite.userData,projected=v(data.anchor).project(camera),labelWidth=Math.max(24,data.textWidth*font/data.fontSize),labelHeight=font+5;
   const inside = capturing || [projected.x, projected.y, projected.z].every(value => value >= -1 && value <= 1);
