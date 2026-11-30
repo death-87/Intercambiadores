@@ -16,13 +16,30 @@ from reportlab.lib.pagesizes import landscape,A4
 from reportlab.lib.styles import getSampleStyleSheet,ParagraphStyle
 from reportlab.lib.units import mm
 from reportlab.platypus import SimpleDocTemplate,Paragraph,Spacer,Image,Table,TableStyle,PageBreak,LayoutError
-from PIL import Image as PILImage
+from PIL import Image as PILImage, ImageChops
 from piping_core import validar_piping,materiales_piping
 from visor_piping import declarar_piping
 
 
 def filas_distancias_soportes(diseno):
     tramos = {pieza['id']: pieza for pieza in diseno['components'] if pieza['kind'] == 'pipe'}
+    anteriores = {}
+    for id_tramo, tramo in tramos.items():
+        entrada, _, puerto = tramo['parentPort'].partition(':')
+        if (puerto == 'out' and entrada in tramos
+                and tramos[entrada].get('outletEnd', 'welded') == 'welded'
+                and tramo.get('inletEnd', 'auto') in ('auto', 'welded')):
+            anteriores[id_tramo] = entrada
+
+    posiciones = {}
+    for id_tramo in tramos:
+        cadena = id_tramo
+        offset = 0
+        while cadena in anteriores:
+            cadena = anteriores[cadena]
+            offset += tramos[cadena]['lengthMM']
+        posiciones[id_tramo] = (cadena, offset)
+
     grupos = {}
     sin_tramo = []
     for soporte in diseno.get('externalObjects', []):
@@ -32,22 +49,24 @@ def filas_distancias_soportes(diseno):
         distancia = soporte.get('seatMM')
         if (isinstance(id_tramo, str) and id_tramo in tramos
                 and type(distancia) in (int, float) and 0 <= distancia <= tramos[id_tramo]['lengthMM']):
-            grupos.setdefault(id_tramo, []).append(soporte)
+            cadena, offset = posiciones[id_tramo]
+            grupos.setdefault(cadena, []).append((offset + distancia, id_tramo, soporte))
         else:
             sin_tramo.append(soporte)
 
     filas = []
-    for id_tramo, soportes in grupos.items():
-        tag_tramo = tramos[id_tramo]['tag']
-        soportes.sort(key=lambda soporte: (soporte['seatMM'], soporte['id']))
-        for inicio, fin in zip(soportes, soportes[1:]):
+    for soportes in grupos.values():
+        soportes.sort(key=lambda posicion: (posicion[0], posiciones[posicion[1]][1], posicion[2]['id']))
+        for (distancia_a, tramo_a, inicio), (distancia_b, tramo_b, fin) in zip(soportes, soportes[1:]):
+            tag_a, tag_b = tramos[tramo_a]['tag'], tramos[tramo_b]['tag']
             filas.append([
-                tag_tramo, inicio['tag'], fin['tag'], f"{fin['seatMM'] - inicio['seatMM']:.1f}",
+                tag_a if tramo_a == tramo_b else f'{tag_a} → {tag_b}',
+                inicio['tag'], fin['tag'], f'{distancia_b - distancia_a:.1f}',
                 inicio.get('comment', ''), fin.get('comment', ''),
             ])
         if len(soportes) == 1:
-            soporte = soportes[0]
-            filas.append([tag_tramo, soporte['tag'], '—', '—', soporte.get('comment', ''), ''])
+            _, tramo, soporte = soportes[0]
+            filas.append([tramos[tramo]['tag'], soporte['tag'], '—', '—', soporte.get('comment', ''), ''])
     filas.extend(['Sin tramo', soporte['tag'], '—', '—', soporte.get('comment', ''), ''] for soporte in sin_tramo)
     return filas
 
@@ -63,6 +82,16 @@ def pdf_piping(diseno,imagen,layout="overview"):
             raise ValueError('La captura excede el tamaño admitido.')
         source = capture.convert('RGB')
 
+    def recortar_margen(bitmap):
+        contraste = ImageChops.difference(bitmap, PILImage.new('RGB', bitmap.size, 'white'))
+        bordes = contraste.getbbox()
+        if bordes is None:
+            return bitmap
+        x0, y0, x1, y1 = bordes
+        margen = max(4, round(max(x1 - x0, y1 - y0) * .025))
+        return bitmap.crop((max(0, x0 - margen), max(0, y0 - margen),
+                            min(bitmap.width, x1 + margen), min(bitmap.height, y1 + margen)))
+
     def pdf_image(bitmap, width, max_height):
         buffer = BytesIO()
         bitmap.save(buffer, format='JPEG', quality=95, subsampling=0)
@@ -75,40 +104,38 @@ def pdf_piping(diseno,imagen,layout="overview"):
     def p(v):return Paragraph(escape(str(v)),body)
     story=[Paragraph('Jndigital · Piping e isométricos',title),p(diseno['title']),p('Vista isométrica · Longitudes en mm · Medidas nominales en pulgadas'),Spacer(1,4*mm)]
     filas_soportes = filas_distancias_soportes(diseno)
-    image = pdf_image(source, 240 * mm, (110 if filas_soportes else 135) * mm)
+    vista_general = recortar_margen(source)
+    image = pdf_image(vista_general, 260 * mm, (124 if filas_soportes else 130) * mm)
     if diseno.get('equipments'):story.extend([p('Equipos: '+', '.join(e['tag'] for e in diseno['equipments'])),Spacer(1,2*mm)])
     rows=materiales_piping(diseno);data=[[p(x) for x in ['ELEMENTO','MEDIDA NPS','CLASE','CANTIDAD','LARGO TOTAL (mm)']]]+[[p(r['description']),p(r['nps']),p(r['rating']),p(r['quantity']),p(f"{r['lengthMM']:.1f}" if r['lengthMM'] else '—')] for r in rows]
-    compact = len(rows) <= 14 and not filas_soportes
-    if compact:
-        small=ParagraphStyle('piping_small',parent=body,fontSize=7,leading=9)
-        def compact_p(value):return Paragraph(escape(str(value)),small)
-        data=[[compact_p(x) for x in ['ELEMENTO','NPS','CLASE','CANT.','LARGO (mm)']]]+[[compact_p(r['description']),compact_p(r['nps']),compact_p(r['rating']),compact_p(r['quantity']),compact_p(f"{r['lengthMM']:.1f}" if r['lengthMM'] else '—')] for r in rows]
-    table=Table(data,colWidths=([34*mm,17*mm,12*mm,8*mm,15*mm] if compact else [100*mm,48*mm,30*mm,30*mm,55*mm]),repeatRows=1);table.setStyle(TableStyle([('BACKGROUND',(0,0),(-1,0),colors.HexColor('#e5f1ee')),('GRID',(0,0),(-1,-1),.35,colors.HexColor('#cbdde5')),('VALIGN',(0,0),(-1,-1),'MIDDLE'),('LEFTPADDING',(0,0),(-1,-1),3 if compact else 7),('RIGHTPADDING',(0,0),(-1,-1),3 if compact else 7),('TOPPADDING',(0,0),(-1,-1),6),('BOTTOMPADDING',(0,0),(-1,-1),6)]))
-    if compact:
-        image._restrictSize(175*mm,135*mm)
-        layout=Table([[image,'',table]],colWidths=[175*mm,6*mm,86*mm]);layout.setStyle(TableStyle([('VALIGN',(0,0),(-1,-1),'TOP'),('LEFTPADDING',(0,0),(-1,-1),0),('RIGHTPADDING',(0,0),(-1,-1),0)]));story.append(layout)
-    else:
-        story.append(image)
-        if filas_soportes:
-            encabezado = ['Tramo', 'Desde', 'Hasta', 'Distancia sobre eje (mm)', 'Comentario desde', 'Comentario hasta']
-            tabla_soportes = Table(
-                [[p(celda) for celda in fila] for fila in [encabezado, *filas_soportes]],
-                colWidths=[30*mm, 27*mm, 27*mm, 34*mm, 71*mm, 71*mm],
-                repeatRows=1,
-            )
-            tabla_soportes.setStyle(TableStyle([
-                ('GRID', (0, 0), (-1, -1), .35, colors.HexColor('#cbdde5')),
-                ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#e5f1ee')),
-                ('VALIGN', (0, 0), (-1, -1), 'TOP'),
-            ]))
-            subtitulo = ParagraphStyle('piping_soportes', parent=body, fontSize=11, leading=15, spaceBefore=6, keepWithNext=True)
-            story.extend([Paragraph('Distancias entre soportes', subtitulo), tabla_soportes])
-        story.extend([PageBreak(),Paragraph('Listado de materiales',title),table])
+    table = Table(data, colWidths=[100*mm, 48*mm, 30*mm, 30*mm, 52*mm], repeatRows=1)
+    table.setStyle(TableStyle([
+        ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#e5f1ee')),
+        ('GRID', (0, 0), (-1, -1), .35, colors.HexColor('#cbdde5')),
+        ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+    ]))
+    story.append(image)
+    if filas_soportes:
+        encabezado = ['Tramo', 'Desde', 'Hasta', 'Distancia sobre eje (mm)', 'Comentario desde', 'Comentario hasta']
+        tabla_soportes = Table(
+            [[p(celda) for celda in fila] for fila in [encabezado, *filas_soportes]],
+            colWidths=[30*mm, 27*mm, 27*mm, 34*mm, 71*mm, 71*mm],
+            repeatRows=1,
+        )
+        tabla_soportes.setStyle(TableStyle([
+            ('GRID', (0, 0), (-1, -1), .35, colors.HexColor('#cbdde5')),
+            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#e5f1ee')),
+            ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+        ]))
+        subtitulo = ParagraphStyle('piping_soportes', parent=body, fontSize=11, leading=15, spaceBefore=6, keepWithNext=True)
+        story.extend([Paragraph('Distancias entre soportes', subtitulo), tabla_soportes])
+    materiales_titulo = ParagraphStyle('piping_materiales', parent=title, keepWithNext=True, spaceBefore=8)
+    story.extend([Paragraph('Listado de materiales', materiales_titulo), table])
     story.extend([Spacer(1,3*mm),p('El listado corresponde al piping e incluye las bridas contraparte. Las válvulas se cuentan como conjuntos enflanchados; no incluye materiales internos de los equipos.')])
     if pdf_layout == '2x1':
         story.extend([
             PageBreak(), Paragraph('Isométrico ampliado', title),
-            p(diseno['title']), Spacer(1, 3 * mm), pdf_image(source, 260 * mm, 150 * mm),
+            p(diseno['title']), Spacer(1, 3 * mm), pdf_image(vista_general, 260 * mm, 150 * mm),
         ])
     elif pdf_layout == '2x2':
         rose = None

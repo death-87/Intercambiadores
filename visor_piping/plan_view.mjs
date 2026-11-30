@@ -146,7 +146,7 @@ export function createPlanView(canvas, select) {
       if((item.kind==='supports'?options.supportTags:options.labels&&item.kind!=='ports') || active(item)) label(item.tag,x,y+(item.kind==='welds'?-12:20),color,active(item));
       hitTargets.push({...item,path:[[x,y]]});
     }
-    if(options.supportDimensions)for(const dim of supportDimensions(design,layout)){const pts=dim.points.map(project),offset=35;stroke(pts.map(([x,y])=>[x,y+offset]),colors.ink,1);for(const p of [pts[0],pts.at(-1)])stroke([p,[p[0],p[1]+offset+5]],colors.ink,1);label('eje '+number.format(dim.distance)+' mm',pts[12][0],pts[12][1]+offset+16,colors.ink,true);}
+    if(options.supportDimensions)for(const dim of supportDimensions(design,layout)){const pts=dim.points.map(project),mid=project(dim.midpoint),offset=35;stroke(pts.map(([x,y])=>[x,y+offset]),colors.ink,1);for(const p of [pts[0],pts.at(-1)])stroke([p,[p[0],p[1]+offset+5]],colors.ink,1);label('eje '+number.format(dim.distance)+' mm',mid[0],mid[1]+offset+16,colors.ink,true);}
     if(options.preview){
       const [x,y]=project(options.preview);
       if(x>=0&&x<=width&&y>=24&&y<=height-34){

@@ -212,15 +212,23 @@ class PipingTests(unittest.TestCase):
         with self.assertRaises(ValueError):validar_piping(invalid)
 
     def test_pdf_tabla_de_soportes_debajo_del_isometrico(self):
-        from PIL import Image
+        from PIL import Image, ImageDraw
         from pypdf import PdfReader
         from piping import filas_distancias_soportes, pdf_piping
 
         design = copy.deepcopy(self.design)
+        primero = design['components'][0]
+        segundo = {**primero, 'id': 'p1b', 'tag': 'Tubo B', 'parentPort': 'p1:out',
+                   'lengthMM': primero['lengthMM'] - 250, 'weldTag': 'W001', 'inletEnd': 'welded'}
+        primero.update(lengthMM=250, outletEnd='welded')
+        for componente in design['components'][1:]:
+            if componente['parentPort'] == 'p1:out':
+                componente['parentPort'] = 'p1b:out'
+        design['components'].insert(1, segundo)
         design['externalObjects'] = [
             {'id': str(i), 'tag': f'SP{i}', 'kind': 'support', 'a': 200, 'b': 400,
              'height': 100, 'position': [i * 100, 0, 0], 'rotation': [0, 0, 0],
-             'seatPipe': 'p1', 'seatMM': i * 100, 'comment': f'Comentario del SP{i}'}
+             'seatPipe': 'p1b' if i == 3 else 'p1', 'seatMM': 50 if i == 3 else i * 100, 'comment': f'Comentario del SP{i}'}
             for i in (3, 1, 2)
         ]
         filas = filas_distancias_soportes(design)
@@ -228,10 +236,12 @@ class PipingTests(unittest.TestCase):
             ['SP1', 'SP2', '100.0'], ['SP2', 'SP3', '100.0'],
         ])
         buf = io.BytesIO()
-        Image.new('RGB', (3200, 1800), 'white').save(buf, format='PNG')
+        capture = Image.new('RGB', (3200, 1800), 'white')
+        ImageDraw.Draw(capture).rectangle((600, 450, 2600, 1350), fill='black')
+        capture.save(buf, format='PNG')
         reader = PdfReader(io.BytesIO(pdf_piping(design, buf.getvalue(), '2x1')))
         first_page = reader.pages[0].extract_text()
-        self.assertTrue(reader.pages[0].images)
+        self.assertLess(reader.pages[0].images[0].image.width, capture.width)
         self.assertIn('Distancias entre soportes', first_page)
         self.assertIn('Comentario del SP3', first_page)
         text = '\n'.join(page.extract_text() for page in reader.pages)
@@ -245,7 +255,8 @@ class PipingTests(unittest.TestCase):
         buf=io.BytesIO();Image.new('RGB',(100,60),'white').save(buf,format='PNG')
         data=pdf_piping(self.design,buf.getvalue());reader=PdfReader(io.BytesIO(data))
         text='\n'.join(page.extract_text() for page in reader.pages)
-        self.assertEqual(len(reader.pages),1)
+        self.assertTrue(reader.pages[0].images)
+        self.assertIn('Listado de materiales', text)
         self.assertIn('Jndigital',text)
         self.assertIn('300#',text)
         self.assertIn('Codo 45',text)
