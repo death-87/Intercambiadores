@@ -18,6 +18,7 @@ from reportlab.lib.units import mm
 from reportlab.platypus import SimpleDocTemplate,Paragraph,Spacer,Image,Table,TableStyle,PageBreak,LayoutError
 from PIL import Image as PILImage
 from piping_core import validar_piping,materiales_piping
+from piping_pdf_breaks import VistaInterrumpida, tramos_interrumpibles
 from visor_piping import declarar_piping
 
 
@@ -58,12 +59,25 @@ def pdf_piping(diseno,imagen,layout="overview",support_dimensions=False):
     else:
         story.extend([image,PageBreak(),Paragraph('Listado de materiales',title),table])
     story.extend([Spacer(1,3*mm),p('El listado corresponde al piping e incluye las bridas contraparte. Las válvulas se cuentan como conjuntos enflanchados; no incluye materiales internos de los equipos.')])
-    if pdf_layout!='overview':
+    if pdf_layout == '2x1':
+        story.extend([
+            PageBreak(), Paragraph('Detalle 1 / 2 · Isométrico ampliado', title),
+            p(diseno['title']), Spacer(1, 3 * mm), pdf_image(source, 260 * mm, 150 * mm),
+            PageBreak(), Paragraph('Detalle 2 / 2 · Vistas interrumpidas', title),
+            p(diseno['title']),
+            p('El zigzag indica la porción central omitida. Las cotas corresponden a la longitud real. Vistas sin escala.'),
+            Spacer(1, 3 * mm),
+        ])
+        tramos = tramos_interrumpibles(diseno)
+        story.extend(VistaInterrumpida(tramo) for tramo in tramos)
+        if not tramos:
+            story.append(p('El diseño no contiene tramos rectos largos aptos para una vista interrumpida.'))
+    elif pdf_layout == '2x2':
         rose = None
         if diseno.get('northRose',{}).get('visible') and w==3200 and h==1800:
             from PIL import ImageDraw
             rose=source.crop((2880,1480,3180,1780));ImageDraw.Draw(source).rectangle((2880,1480,3180,1780),fill='white')
-        cols,rows_count=(2,1) if pdf_layout=='2x1' else (2,2)
+        cols, rows_count = 2, 2
         for row in range(rows_count):
             for col in range(cols):
                 # 5% de solape para conservar referencias junto a los bordes.

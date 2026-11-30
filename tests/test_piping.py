@@ -212,6 +212,28 @@ class PipingTests(unittest.TestCase):
         invalid=copy.deepcopy(design);invalid['northRose']['angleDeg']=float('nan')
         with self.assertRaises(ValueError):validar_piping(invalid)
 
+    def test_pdf_vista_interrumpida(self):
+        from PIL import Image
+        from pypdf import PdfReader
+        from piping import pdf_piping
+        from piping_pdf_breaks import tramos_interrumpibles
+
+        design = copy.deepcopy(self.design)
+        tramo = design['components'][0]
+        tramo.update(tag='TUBO-LARGO', lengthMM=12345)
+        buf = io.BytesIO()
+        Image.new('RGB', (320, 180), 'white').save(buf, format='PNG')
+        reader = PdfReader(io.BytesIO(pdf_piping(design, buf.getvalue(), '2x1')))
+        self.assertEqual(len(reader.pages), 3)
+        self.assertIn('Isométrico ampliado', reader.pages[1].extract_text())
+        detail = reader.pages[2].extract_text()
+        self.assertIn('Vistas interrumpidas', detail)
+        self.assertIn('TUBO-LARGO', detail)
+        self.assertIn('12345 mm', detail)
+        self.assertEqual(tramo['lengthMM'], 12345)
+        tramo['pipeCurveDeg'] = 25
+        self.assertNotIn(tramo, tramos_interrumpibles(design))
+
     def test_exportacion_pdf(self):
         from PIL import Image
         from pypdf import PdfReader
