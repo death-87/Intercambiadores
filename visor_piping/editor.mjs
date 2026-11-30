@@ -118,7 +118,7 @@ function selectedColorTarget(){
   selectedAnnotationId?['annotations',selectedAnnotationId]:['components',selected];
  const object=design[collection]?.find(item=>item.id===id);
  const key=collection==='components'&&weldSelection===id&&object?.weldTag?'weldColor':'elementColor';
- return {collection,id,key,object};
+ return {collection,id,key,object:key==='weldColor'?null:object};
 }
 function refreshElementColor(){
  const {object,key}=selectedColorTarget();
@@ -311,7 +311,8 @@ const axes=new THREE.AxesHelper(300);scene.add(axes);
 const metal=new THREE.MeshStandardMaterial({color:0x7895a7,metalness:.6,roughness:.36,side:THREE.DoubleSide}),flangeMat=new THREE.MeshStandardMaterial({color:0xa7b9c5,metalness:.65,roughness:.3}),valveMat=new THREE.MeshStandardMaterial({color:0x168b78,metalness:.4,roughness:.37}),innerMat=new THREE.MeshStandardMaterial({color:0x415d70,roughness:.8,side:THREE.DoubleSide}),nutMat=new THREE.MeshStandardMaterial({color:0x445b6b,metalness:.65,roughness:.4});
 function planeQuaternion(axis){const n=normal(axis),b=cross(axis,n);return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(...n),new THREE.Vector3(...b),new THREE.Vector3(...axis)));}
 const repairMat=new THREE.MeshStandardMaterial({color:0xc48c32,metalness:.55,roughness:.43,side:THREE.DoubleSide});
-const v=a=>new THREE.Vector3(...a),yaxis=new THREE.Vector3(0,1,0),zaxis=new THREE.Vector3(0,0,1),shared=new Set([metal,flangeMat,valveMat,innerMat,nutMat,repairMat]);
+const weldMaterial=new THREE.MeshStandardMaterial({color:0x191b1e,metalness:.32,roughness:.64});
+const v=a=>new THREE.Vector3(...a),yaxis=new THREE.Vector3(0,1,0),zaxis=new THREE.Vector3(0,0,1),shared=new Set([metal,flangeMat,valveMat,innerMat,nutMat,repairMat,weldMaterial]);
 function clear(group){
  const materials=new Set();
  for(const child of [...group.children]){
@@ -735,7 +736,7 @@ function drawElbolet(n,group){
  const positions=[],indices=[];for(const ring of rings)for(const point of ring)positions.push(...point);
  for(let ring=0;ring<rings.length;ring++){const next=(ring+1)%rings.length;for(let i=0;i<steps;i++){const a=ring*(steps+1)+i,c=next*(steps+1)+i;indices.push(a,c,a+1,a+1,c,c+1);}}
  const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geometry.setIndex(indices);geometry.computeVertexNormals();const fitting=mesh(geometry,metal,group);fitting.name='Elbolet hueco con base adaptada al codo';
- const weldPath=new THREE.CatmullRomCurve3(seat.slice(0,-1),true);const weld=mesh(new THREE.TubeGeometry(weldPath,96,Math.max(1.5,od*.035),8,true),nutMat,group);weld.name='Soldadura siguiendo superficie del codo';
+ const weldPath=new THREE.CatmullRomCurve3(seat.slice(0,-1),true);const weld=mesh(new THREE.TubeGeometry(weldPath,96,Math.max(1.5,od*.035),8,true),weldMaterial,group);weld.name='Soldadura siguiendo superficie del codo';
 }
 function openElboletBores(geometry,elbow){
  const fittings=result.nodes.filter(n=>n.kind==='elbolet'&&n.parentPort===elbow.id+':tap');if(!fittings.length)return geometry;
@@ -749,7 +750,7 @@ function colorPipeGroup(group,color,valveBodyOnly=false){
  const variants=new Map();
  group.traverse(object=>{
   const material=object.material;
-  if(!object.isMesh||!material?.color||material.map)return;
+  if(!object.isMesh||!material?.color||material.map||material===weldMaterial)return;
   if(valveBodyOnly&&material!==valveMat&&!material.userData.valveBody)return;
   if(!shared.has(material)){material.color.set(color);return;}
   if(!variants.has(material)){
@@ -769,7 +770,7 @@ function renderModel(){
   if(n.outletEndFlange)drawFlange(n.end,n.endAxis,{...n.outletEndFlange,rating:n.rating},group);
   if(n.branch?.flangeSpec)drawFlange(n.branch.bodyPosition,n.branch.axis,{...n.branch.flangeSpec,rating:n.rating},group);
   if(n.adapter)drawFlange(n.adapter.start,n.adapter.axis,f,group);
-  if(n.origin.id!=='origin'&&n.origin.endType==='plain'&&!n.hideInletWeld){const weld=mesh(new THREE.TorusGeometry(item(catalog,n.origin.nps??n.nps).odMM/2,Math.max(1.3,n.odMM*.018),8,40),nutMat,group);weld.name='Cordón de soldadura';if(n.weldTag)weld.userData.weldComponentId=n.id;weld.position.copy(v(n.origin.position));weld.quaternion.setFromUnitVectors(zaxis,v(n.axis));}
+  if(n.origin.id!=='origin'&&n.origin.endType==='plain'&&!n.hideInletWeld){const weld=mesh(new THREE.TorusGeometry(item(catalog,n.origin.nps??n.nps).odMM/2,Math.max(1.3,n.odMM*.018),8,40),weldMaterial,group);weld.name='Cordón de soldadura';if(n.weldTag)weld.userData.weldComponentId=n.id;weld.position.copy(v(n.origin.position));weld.quaternion.setFromUnitVectors(zaxis,v(n.axis));}
   if(n.origin.endType==='flanged'){bolts(add(n.origin.position,mul(n.axis,1.5)),n.axis,f,group);}else if(n.adapter&&!n.adapter.reverse){bolts(add(n.adapter.start,mul(n.axis,f.lengthMM+1.5)),n.axis,f,group);}
   if(n.kind==='weldolet'){
    const od=item(catalog,n.outNps).odMM,neck=add(n.start,mul(n.axis,n.length*.75));
@@ -779,7 +780,7 @@ function renderModel(){
   }
   else if(n.kind==='elbolet')drawElbolet(n,group);
   else if(n.kind==='poncho')drawPonchoGeometry(n,group,metal,nutMat);
-  else if(isOlet(n)){const od=item(catalog,n.outNps).odMM;const neck=add(n.start,mul(n.axis,n.length*.65));cylinder(n.start,neck,od*.88,metal,group,od*.57);tube(neck,n.end,od,group);if(n.kind==='thredolet'){for(let i=0;i<5;i++){const thread=mesh(new THREE.TorusGeometry(od*.43,Math.max(.8,od*.012),6,32),nutMat,group);thread.name='Rosca NPT thredolet';thread.position.copy(v(sub(n.end,mul(n.axis,2+i*2))));thread.quaternion.setFromUnitVectors(zaxis,v(n.axis));}}const weld=mesh(new THREE.TorusGeometry(od*.85,Math.max(2,od*.055),10,40),nutMat,group);weld.name='Soldadura sockolet a línea principal';weld.position.copy(v(n.start));weld.quaternion.setFromUnitVectors(zaxis,v(n.axis));}
+  else if(isOlet(n)){const od=item(catalog,n.outNps).odMM;const neck=add(n.start,mul(n.axis,n.length*.65));cylinder(n.start,neck,od*.88,metal,group,od*.57);tube(neck,n.end,od,group);if(n.kind==='thredolet'){for(let i=0;i<5;i++){const thread=mesh(new THREE.TorusGeometry(od*.43,Math.max(.8,od*.012),6,32),nutMat,group);thread.name='Rosca NPT thredolet';thread.position.copy(v(sub(n.end,mul(n.axis,2+i*2))));thread.quaternion.setFromUnitVectors(zaxis,v(n.axis));}}const weld=mesh(new THREE.TorusGeometry(od*.85,Math.max(2,od*.055),10,40),weldMaterial,group);weld.name='Soldadura sockolet a línea principal';weld.position.copy(v(n.start));weld.quaternion.setFromUnitVectors(zaxis,v(n.axis));}
   else if(n.kind==='pipe'){if(n.endType==='vent45'&&!n.pipeCurveDeg)drawVentNipple(n,group);else if(n.pipeCurveDeg)drawCurvedPipe(n,group);else tube(n.start,n.end,n.odMM,group);if(n.inletType==='threaded')drawThread(n.start,n.axis,n.odMM,group);if(n.endType==='threaded')drawThread(n.end,mul(n.endAxis,-1),n.odMM,group);}
   else if(n.kind==='elbow'){const R=elbowRadius(n,n.nps,n.odMM),angle=n.bendAngle*Math.PI/180,path=new THREE.Curve();path.getPoint=t=>v(add(n.start,add(mul(n.axis,R*Math.sin(angle*t)),mul(n.normal,R*(1-Math.cos(angle*t))))));mesh(openElboletBores(new THREE.TubeGeometry(path,96,n.odMM/2,64,false),n),metal,group);if(n.endType==='threaded'){drawThread(n.start,n.axis,n.odMM,group,true);drawThread(n.end,mul(n.endAxis,-1),n.odMM,group,true);}}
   else if(n.kind==='tee'){tube(n.teeA,n.teeB,n.odMM,group);tube(n.center,n.teeLegEnd,item(catalog,n.branchNps).odMM,group);}
@@ -809,15 +810,6 @@ function renderModel(){
   const component=componentsById.get(n.id);
   const color=component?.elementColor||savedLineColor(lineRoots.get(n.id));
   if(color)colorPipeGroup(group,color,n.kind==='valve');
-  if(component?.weldColor){
-   const weld=group.children.find(part=>part.userData.weldComponentId===n.id);
-   if(weld){
-    const material=weld.material;
-    weld.material=material.clone();
-    weld.material.color.set(component.weldColor);
-    if(!shared.has(material)&&!group.children.some(part=>part.material===material))material.dispose();
-   }
-  }
  }
  for(const object of design.externalObjects||[]){
   drawExternalObject(externalGroup,object,object.id===selectedExternalId);
