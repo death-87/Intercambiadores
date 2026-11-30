@@ -1,6 +1,6 @@
 import {pipeFrame,pipeDistance} from './pipe_path.mjs';
 const add=(a,b)=>a.map((x,i)=>x+b[i]),mul=(a,k)=>a.map(x=>x*k),dot=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
-export const REPAIRS={type_b:'Camisa Tipo B · soldada',patch:'Parche soldado'};
+export const REPAIRS={type_b:'Camisa Tipo B · soldada',patch:'Parche soldado',wrap:'Cinta protectora'};
 export const DEFAULT_REPAIR_COLOR='#c48c32';
 export const COLORS=['#c74336','#276caa','#16846a','#d28a24'];
 export function validateDetails(d){
