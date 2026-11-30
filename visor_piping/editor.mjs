@@ -156,6 +156,7 @@ function refreshExternalUI(){
  if(externalFormObject===serialized)return;
  externalFormObject=serialized;
  $('external-tag').value=active.tag;
+ $('support-guides-in').checked=active.inletGuides===true;
  $('support-guides').checked=active.guides===true;
  if(active.seatPipe && pipes.some(n=>n.id===active.seatPipe)){
   $('external-pipe').value=active.seatPipe;
@@ -194,7 +195,10 @@ function applyExternal(snap=false){
   a:externalNumber('external-a'),b:externalNumber('external-b'),height:externalNumber('external-height'),
   position:axes.map(axis=>externalNumber('external-'+axis)),
   rotation:axes.map(axis=>externalNumber('external-r'+axis))};
- if(object.kind==='support')object.guides=$('support-guides').checked;
+ if(object.kind==='support'){
+  object.inletGuides=$('support-guides-in').checked;
+  object.guides=$('support-guides').checked;
+ }
  if(!snap && (object.height!==active.height || [...object.position,...object.rotation].some((v,i)=>v!==[...active.position,...active.rotation][i])))delete object.seatPipe;
  if(snap){
   const pipe=result.nodes.find(node=>node.id===$('external-pipe').value);
