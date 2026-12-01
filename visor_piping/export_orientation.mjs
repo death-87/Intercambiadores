@@ -16,7 +16,9 @@ export function horizontalExportAngle(points, aspect) {
  if (!points.length) return 0;
  const measure = bounds => Math.max((bounds.maxX - bounds.minX) / aspect, bounds.maxY - bounds.minY);
  let angle = 0;
- const original = measure(projectedBounds(points));
+ const bounds = projectedBounds(points);
+ if (bounds.maxX - bounds.minX >= aspect * (bounds.maxY - bounds.minY)) return 0;
+ const original = measure(bounds);
  let best = original;
  for (let degrees = 5; degrees <= 90; degrees += 5) {
   for (const sign of degrees === 90 ? [1] : [-1, 1]) {
