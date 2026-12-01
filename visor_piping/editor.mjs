@@ -1,3 +1,4 @@
+import {horizontalExportAngle, projectedBounds} from './export_orientation.mjs';
 import {drawNorthRose} from './north_rose.mjs';
 import {supportDimensions} from './support_dimensions.mjs';
 import {hasInletWeld,weldDimensions} from './weld_dimensions.mjs';
@@ -1037,17 +1038,53 @@ function arrangeLabels(){
   if(data.line){const attr=data.line.geometry.getAttribute('position');attr.setXYZ(0,...data.center);attr.setXYZ(1,sprite.position.x,sprite.position.y,sprite.position.z);attr.needsUpdate=true;}
  }
 }
-function fit(view='iso',aspectOverride=null){
+function fit(view='iso',aspectOverride=null,forPdf=false){
  if(!renderer){workspace.draw();return;}
  const box=new THREE.Box3().setFromObject(model);if(box.isEmpty())box.setFromCenterAndSize(new THREE.Vector3(),new THREE.Vector3(1200,1200,800));
  const center=box.getCenter(new THREE.Vector3()),size=box.getSize(new THREE.Vector3()),extent=Math.max(size.length(),500),aspect=aspectOverride||((wrap.clientWidth||800)/(wrap.clientHeight||650));
  let direction={iso:[1,-1,1],front:[0,-1,0],top:[0,0,1],side:[1,0,0]}[view];if(!direction)direction=camera.position.clone().sub(controls.target).normalize().toArray();
  const damping=controls.enableDamping;controls.enableDamping=false;controls.update();controls.enableDamping=damping;
  controls.target.copy(center);camera.up.set(...(view==='top'?[0,1,0]:[0,0,1]));camera.position.copy(center).addScaledVector(v(direction).normalize(),extent*3);camera.lookAt(center);camera.updateMatrixWorld();
- let minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity;model.updateMatrixWorld(true);
- model.traverse(o=>{if(!o.isMesh||!o.geometry)return;if(!o.geometry.boundingBox)o.geometry.computeBoundingBox();const bounds=o.geometry.boundingBox,matrix=camera.matrixWorldInverse.clone().multiply(o.matrixWorld);for(const x of [bounds.min.x,bounds.max.x])for(const y of [bounds.min.y,bounds.max.y])for(const z of [bounds.min.z,bounds.max.z]){const p=new THREE.Vector3(x,y,z).applyMatrix4(matrix);minX=Math.min(minX,p.x);maxX=Math.max(maxX,p.x);minY=Math.min(minY,p.y);maxY=Math.max(maxY,p.y);}});
- let width,height;if(Number.isFinite(minX)){width=(maxX-minX)/2;height=(maxY-minY)/2;const shift=new THREE.Vector3((minX+maxX)/2,(minY+maxY)/2,0).applyQuaternion(camera.quaternion);camera.position.add(shift);controls.target.add(shift);camera.updateMatrixWorld();}else{width=600;height=400;}
- const h=Math.max(150,height,width/aspect)*1.38;camera.left=-h*aspect;camera.right=h*aspect;camera.top=h;camera.bottom=-h;camera.near=.1;camera.far=Math.max(1e6,extent*10);camera.zoom=1;camera.updateProjectionMatrix();controls.update();
+ const points = [];
+ const corner = new THREE.Vector3();
+ const matrix = new THREE.Matrix4();
+ const collect = object => {
+  if (!object.visible || !object.geometry || !(object.isMesh || object.isLine)) return;
+  if (!object.geometry.boundingBox) object.geometry.computeBoundingBox();
+  const bounds = object.geometry.boundingBox;
+  matrix.multiplyMatrices(camera.matrixWorldInverse, object.matrixWorld);
+  for (const x of [bounds.min.x, bounds.max.x]) {
+   for (const y of [bounds.min.y, bounds.max.y]) {
+    for (const z of [bounds.min.z, bounds.max.z]) {
+     corner.set(x,y,z).applyMatrix4(matrix);
+     points.push({x:corner.x, y:corner.y});
+    }
+   }
+  }
+ };
+ model.updateMatrixWorld(true);
+ model.traverseVisible(collect);
+ if (forPdf) {
+  drawingOverlays.updateMatrixWorld(true);
+  drawingOverlays.traverseVisible(collect);
+ }
+ const angle = forPdf ? horizontalExportAngle(points, 260 / 124) : 0;
+ const {minX, maxX, minY, maxY} = projectedBounds(points, angle);
+ let width = 600, height = 400;
+ if (points.length) {
+  if (angle) {
+   camera.up.set(-Math.sin(angle), Math.cos(angle), 0).applyQuaternion(camera.quaternion);
+   camera.lookAt(center);
+  }
+  width = (maxX - minX) / 2;
+  height = (maxY - minY) / 2;
+  const shift = new THREE.Vector3((minX + maxX) / 2, (minY + maxY) / 2, 0).applyQuaternion(camera.quaternion);
+  camera.position.add(shift);
+  controls.target.add(shift);
+ }
+ const h = Math.max(150,height,width/aspect) * (forPdf ? 1.16 : 1.38);
+ camera.left=-h*aspect;camera.right=h*aspect;camera.top=h;camera.bottom=-h;camera.near=.1;camera.far=Math.max(1e6,extent*10);camera.zoom=1;camera.updateProjectionMatrix();controls.update();
+ camera.updateMatrixWorld();
 }
 function resize(){
  if(!renderer||wrap.hidden){height();return;}
@@ -1190,7 +1227,7 @@ canvas.addEventListener('pointerup',event=>{
   if(object)selectWorkspaceItem({id,kind:object.kind==='support'?'supports':'external'});
  }
 });
-async function capture(){
+async function capture(forPdf = false){
  if(!renderer)throw Error('La captura isométrica requiere WebGL.');
  const insertionWasVisible=insertionMarker.visible;insertionMarker.visible=false;
  const old={position:camera.position.clone(),target:controls.target.clone(),up:camera.up.clone(),left:camera.left,right:camera.right,top:camera.top,bottom:camera.bottom,zoom:camera.zoom,near:camera.near,far:camera.far,bg:scene.background},size=renderer.getSize(new THREE.Vector2()),pixel=renderer.getPixelRatio(),box=scene.getObjectByName('selection-box');
@@ -1199,7 +1236,7 @@ async function capture(){
  const exportWelds=[],exportWeldMaterial=new THREE.MeshBasicMaterial({color:0x111111});
  capturing=true;controls.enabled=false;
  try{
-  portsGroup.visible=false;grid.visible=false;axes.visible=false;if(box)box.visible=false;scene.background=new THREE.Color(0xffffff);renderer.setPixelRatio(1);renderer.setSize(3200,1800,false);fit('iso',3200/1800);const weldUnits=(camera.top-camera.bottom)/camera.zoom/1800;model.traverse(o=>{if(!o.isMesh||!/(cordón|soldadura)/i.test(o.name))return;const original=o.geometry,p=original.parameters;exportWelds.push({o,geometry:original,material:o.material});o.material=exportWeldMaterial;if(original.type==='TorusGeometry')o.geometry=new THREE.TorusGeometry(p.radius,Math.max(p.tube,Math.min(p.radius*.15,weldUnits*2)),p.radialSegments,p.tubularSegments);else if(original.type==='TubeGeometry')o.geometry=new THREE.TubeGeometry(p.path,p.tubularSegments,Math.max(p.radius,weldUnits*1.5),p.radialSegments,p.closed);});arrangeLabels();ruler.resize(camera,renderer);arrangeAnnotations(annotationsGroup,design,result,camera,renderer,true);renderer.render(scene,camera);const output=document.createElement('canvas');output.width=3200;output.height=1800;const ctx=output.getContext('2d');ctx.drawImage(renderer.domElement,0,0);if(design.northRose?.visible){const rose=document.createElement('canvas');rose.width=rose.height=300;drawNorthRose(rose,camera,design.northRose);ctx.drawImage(rose,2880,1480);}return output.toDataURL('image/png');
+  portsGroup.visible=false;grid.visible=false;axes.visible=false;if(box)box.visible=false;scene.background=new THREE.Color(0xffffff);renderer.setPixelRatio(1);renderer.setSize(3200,1800,false);fit('iso',3200/1800,forPdf);const weldUnits=(camera.top-camera.bottom)/camera.zoom/1800;model.traverse(o=>{if(!o.isMesh||!/(cordón|soldadura)/i.test(o.name))return;const original=o.geometry,p=original.parameters;exportWelds.push({o,geometry:original,material:o.material});o.material=exportWeldMaterial;if(original.type==='TorusGeometry')o.geometry=new THREE.TorusGeometry(p.radius,Math.max(p.tube,Math.min(p.radius*.15,weldUnits*2)),p.radialSegments,p.tubularSegments);else if(original.type==='TubeGeometry')o.geometry=new THREE.TubeGeometry(p.path,p.tubularSegments,Math.max(p.radius,weldUnits*1.5),p.radialSegments,p.closed);});arrangeLabels();ruler.resize(camera,renderer);arrangeAnnotations(annotationsGroup,design,result,camera,renderer,true);renderer.render(scene,camera);const output=document.createElement('canvas');output.width=3200;output.height=1800;const ctx=output.getContext('2d');ctx.drawImage(renderer.domElement,0,0);if(design.northRose?.visible){const rose=document.createElement('canvas');rose.width=rose.height=300;drawNorthRose(rose,camera,design.northRose);ctx.drawImage(rose,2880,1480);}return output.toDataURL('image/png');
  }finally{
   for(const entry of exportWelds){if(entry.o.geometry!==entry.geometry)entry.o.geometry.dispose();entry.o.geometry=entry.geometry;entry.o.material=entry.material;}exportWeldMaterial.dispose();
   for(const sprite of labelSprites)sprite.material.color.setHex(sprite.userData.supportLabel?0xffffff:sprite.userData.selected?0xffc66d:0xedf2f6);
@@ -1562,7 +1599,7 @@ $('pdf').onclick = async () => {
  $('pdf-download').removeAttribute('href');
  pdfStatus('Preparando el PDF…');
  try {
-  const image = await capture();
+  const image = await capture(true);
   if (!image.startsWith('data:image/png;base64,')) throw Error('No se pudo capturar el isométrico.');
   const eventId = globalThis.crypto?.randomUUID?.() ?? String(Date.now());
   pendingPdfExport = eventId;
