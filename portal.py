@@ -10,12 +10,6 @@ SOLUCIONES = (
     ("03", "Reparaciones Temporales", "Seguimiento de reparaciones temporales y sus antecedentes técnicos.", "Reparaciones · Seguimiento · Registros", "disponible"),
     ("04", "Piping e isométricos", "Arma líneas con cañerías, válvulas, codos, tees, reductores y bridas del catálogo de equipos.", "Diseño 3D · Isométricos · Materiales", "disponible"),
 )
-ENLACES_SOLUCIONES = {
-    "03": "https://reparacionestemp.streamlit.app/",
-}
-
-
-
 def ir_solucion():
     st.session_state["jn_section"] = "intercambiadores"
     st.query_params["solucion"] = "intercambiadores"
@@ -24,6 +18,11 @@ def ir_solucion():
 def ir_informes():
     st.session_state["jn_section"] = "informes"
     st.query_params["solucion"] = "informes"
+
+
+def ir_reparaciones():
+    st.session_state["jn_section"] = "reparaciones"
+    st.query_params["solucion"] = "reparaciones"
 
 
 def ir_piping():
@@ -47,6 +46,11 @@ def mostrar_inicio(validar_equipo=None):
     if section == "informes":
         from inspecciones import mostrar_informes
         mostrar_informes()
+        return True
+    if section == "reparaciones":
+        from rtem.app import mostrar_reparaciones
+        st.button("← Inicio de Jndigital", key="jn_rtem_inicio", on_click=ir_inicio)
+        mostrar_reparaciones()
         return True
     if section == "intercambiadores":
         st.button("← Inicio de Jndigital", key="jn_back_home", on_click=ir_inicio, use_container_width=True)
@@ -101,11 +105,10 @@ def mostrar_inicio(validar_equipo=None):
                 state = {"disponible":"Disponible", "por_conectar":"Por conectar", "proximamente":"Próximamente"}[status]
                 badge = "jn-badge active" if available else "jn-badge"
                 st.markdown(f'''<article class="jn-solution"><div class="jn-card-top"><span class="jn-card-number">{number}</span><span class="{badge}">{state}</span></div><h3>{escape(title)}</h3><p>{escape(description)}</p><div class="jn-card-detail">{escape(detail)}</div></article>''', unsafe_allow_html=True)
-                if number in ENLACES_SOLUCIONES:
-                    st.link_button("Abrir herramienta ↗", ENLACES_SOLUCIONES[number], use_container_width=True)
-                    st.markdown('<div class="jn-external-note">Se abre en una pestaña nueva</div>', unsafe_allow_html=True)
-                else:
-                    st.button("Abrir solución ↗" if available else "En preparación", key="jn_open_" + number, disabled=not available, on_click=(ir_informes if number == "02" else ir_piping if number == "04" else ir_solucion) if available else None, use_container_width=True, type="primary" if available else "secondary")
+                abrir = {"01": ir_solucion, "02": ir_informes, "03": ir_reparaciones, "04": ir_piping}[number]
+                st.button("Abrir solución ↗" if available else "En preparación", key="jn_open_" + number,
+                          disabled=not available, on_click=abrir if available else None,
+                          use_container_width=True, type="primary" if available else "secondary")
 
     st.markdown('''<section id="enfoque" class="jn-approach"><div><div class="jn-eyebrow">NUESTROS SERVICIOS DIGITALES</div><h2>Menos dispersión.<br>Más criterio técnico.</h2><p>Un portal pensado para acompañar el trabajo de terreno y la preparación de información técnica.</p></div><div class="jn-steps"><div><span>01</span><section><h3>Organiza</h3><p>Consulta equipos, antecedentes y datos operacionales.</p></section></div><div><span>02</span><section><h3>Visualiza</h3><p>Revisa modelos 3D y ubica las conexiones del equipo.</p></section></div><div><span>03</span><section><h3>Documenta</h3><p>Genera fichas e informes con la información disponible.</p></section></div></div></section>''', unsafe_allow_html=True)
     with st.container(key="jn_bottom_cta"):
