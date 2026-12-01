@@ -200,14 +200,14 @@ def pdf_piping(diseno,imagen,layout="overview"):
                     [[p(celda) for celda in fila] for fila in filas_soportes],
                 ),
             ])
-        observaciones = [['TAG soporte', 'Observación', 'Perfil L en canto de soporte', 'Guías perfil L']]
+        observaciones = [['TAG soporte', 'Observación', 'Guías perfil L']]
         observaciones.extend([
-            soporte['tag'], soporte.get('comment', ''), 'Entrada y salida', guias_perfil_l(soporte),
+            soporte['tag'], soporte.get('comment', ''), guias_perfil_l(soporte),
         ] for soporte in soportes)
         story.extend([
             Paragraph('Observaciones del estado de soportes', subtitulo),
             tabla_soportes([[p(celda) for celda in fila] for fila in observaciones],
-                           [35 * mm, 105 * mm, 60 * mm, 60 * mm]),
+                           [35 * mm, 165 * mm, 60 * mm]),
         ])
     if pdf_layout == '2x1':
         story.extend([
