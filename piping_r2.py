@@ -121,7 +121,9 @@ def mostrar_cuenta():
                     f"{projects[key]:%Y-%m-%d %H:%M} UTC · {key.split('/')[-1][:8]}"
                 ),
             )
-            if st.button("Abrir diseño de la nube", disabled=selected is None):
+            abrir = st.button("Abrir diseño de la nube", disabled=selected is None)
+            referenciar = st.button("Usar como referencia de solo lectura", disabled=selected is None)
+            if abrir or referenciar:
                 with closing(_client(config)) as client:
                     response = client.get_object(Bucket=config["bucket"], Key=selected)
                     with closing(response["Body"]) as body:
@@ -129,13 +131,20 @@ def mostrar_cuenta():
                 if len(raw) > MAX_BYTES:
                     raise ValueError("El diseño supera 32 MB.")
                 design = validar_piping(json.loads(raw))
-                st.session_state["jn_r2_target"] = {
-                    "id": selected, "name": unquote(selected.split("/")[1]),
-                    "etag": response["ETag"], "design_id": design["id"],
-                }
-                st.session_state["jn_piping_design"] = design
-                st.session_state["jn_piping_load_token"] = uuid.uuid4().hex
-                st.session_state["jn_piping_imported"] = True
+                if referenciar:
+                    design.pop("reference", None)
+                    st.session_state["jn_piping_reference_import"] = {
+                        "token": uuid.uuid4().hex, "design": design,
+                    }
+                else:
+                    st.session_state["jn_r2_target"] = {
+                        "id": selected, "name": unquote(selected.split("/")[1]),
+                        "etag": response["ETag"], "design_id": design["id"],
+                    }
+                    st.session_state["jn_piping_design"] = design
+                    st.session_state["jn_piping_load_token"] = uuid.uuid4().hex
+                    st.session_state["jn_piping_imported"] = True
+                    st.session_state.pop("jn_piping_reference_import", None)
         except (BotoCoreError, ClientError, ValueError, TypeError, KeyError):
             st.error("No se pudieron consultar o abrir los diseños de R2.")
     return config, True

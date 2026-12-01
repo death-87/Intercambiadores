@@ -14,8 +14,8 @@ export function setupWorkspace({catalog, webgl, state, select, insert, preview: 
 
   function draw() {
     if (mode !== '2d') return;
-    const {layout,design,selection,labels} = state();
-    drawPlan(layout,design,{detail,labels,supportTags:el('support-tags').checked,tankTags:el('tank-tags').checked,valveTags:el('valve-tags').checked,supportDimensions:el('support-dimensions').checked,weldDimensions:el('weld-dimensions').checked,projection:el('plan-angle').value,preview,selected:selection});
+    const {layout,design,selection,labels,referenceLayout} = state();
+    drawPlan(layout,design,{detail,labels,referenceLayout,supportTags:el('support-tags').checked,tankTags:el('tank-tags').checked,valveTags:el('valve-tags').checked,supportDimensions:el('support-dimensions').checked,weldDimensions:el('weld-dimensions').checked,projection:el('plan-angle').value,preview,selected:selection});
   }
 
   function showPane(name) {

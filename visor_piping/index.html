@@ -9,9 +9,12 @@
    <button id="new" type="button">Nuevo diseño</button><button id="example" type="button">Cargar ejemplo</button>
    <button id="project-open" type="button" hidden>Mis proyectos</button><button id="load" type="button">Importar respaldo JSON</button>
    <button id="save" type="button">Descargar respaldo JSON</button>
+   <button id="load-reference" type="button">Cargar referencia de solo lectura (JSON)</button>
+   <button id="remove-reference" type="button" hidden>Quitar referencia</button>
   </div></details>
   <details class="file-menu" id="export-menu" hidden><summary>Exportar</summary><div><button id="png" type="button">Imagen PNG</button><label for="pdf-layout">Detalle del PDF</label><select id="pdf-layout"><option value="overview">Vista general</option><option value="2x1">General + isométrico ampliado</option><option value="2x2">General + 4 partes</option></select><button id="pdf" type="button">Descargar isométrico PDF</button><p id="pdf-status" role="status" hidden></p><a id="pdf-download" hidden>Volver a descargar PDF</a></div></details>
   <input id="file" type="file" accept=".json,application/json">
+  <input id="reference-file" type="file" accept=".json,application/json">
  </div>
 </header>
 <div id="backup-info" role="status">Descarga el JSON para conservar el diseño completo.</div>
@@ -39,6 +42,7 @@
    </div>
    <button id="supports-lock-toggle" aria-pressed="false">Bloquear soportes</button><button id="ruler-toggle" aria-pressed="false">📏 Regla 3D</button><label><input id="support-tags" type="checkbox" style="width:auto"> TAG soportes</label><label><input id="tank-tags" type="checkbox" style="width:auto"> TAG estanques</label><label><input id="valve-tags" type="checkbox" style="width:auto"> TAG válvulas</label><label title="Distancias entre soportes consecutivos (mm)"><input id="support-dimensions" type="checkbox" style="width:auto"> Cotas entre soportes</label><label title="Longitud entre cordones consecutivos (mm)"><input id="weld-dimensions" type="checkbox" style="width:auto"> Cotas entre cordones</label><details><summary>Orientación N–S–E–O</summary><label><input id="north-visible" type="checkbox" style="width:auto"> Mostrar rosa</label><label for="north-angle">Giro del norte respecto de +Y (°)</label><input id="north-angle" type="number" value="0" min="-360" max="360" step="1"><label><input id="north-locked" type="checkbox" style="width:auto"> Bloquear orientación</label></details><button id="labels" type="button">Mostrar otros TAG</button>
   </div>
+  <p id="reference-info" class="viewer-notice" role="status" hidden></p>
   <p id="viewer-notice" class="viewer-notice" hidden>El navegador no pudo iniciar WebGL. El plano 2D está disponible para revisar y editar. El PDF isométrico y la imagen 3D requieren WebGL.</p>
   <div class="canvas-wrap">
    <div id="ruler-panel" hidden style="position:absolute;right:12px;top:65px;width:255px;padding:12px;background:#fffffff5;border:1px solid #d57314;border-radius:8px;font-size:12px;z-index:2"><strong>Regla · distancia lineal 3D</strong><p id="ruler-result" role="status">Marca el primer punto sobre el modelo.</p><label><input id="ruler-snap" type="checkbox" checked style="width:auto"> Ajustar a conexiones cercanas</label><button id="ruler-clear">Borrar medición</button><p class="note">Dos clics para medir. Un tercer clic inicia otra medición. Esc sale del modo de medición. Medida temporal: se borra al editar el modelo.</p></div><canvas id="north-canvas" width="240" height="240" style="position:absolute;right:12px;bottom:12px;width:125px;height:125px;pointer-events:none;z-index:2" hidden></canvas><div id="viewport"></div>
@@ -176,4 +180,4 @@
 </div>
 <div class="status" id="status" role="status">Edita el diseño o abre un respaldo JSON.</div>
 <dialog id="project-dialog" style="border:1px solid #ccdbe5;border-radius:12px;max-width:540px;width:90%;padding:22px"><h3>Guardar diseño</h3><label for="project-name">Nombre del proyecto</label><input id="project-name" maxlength="120" placeholder="Equipo piping"><div class="buttons"><button class="primary" id="project-save-local" hidden>Guardar en este navegador</button><button id="project-save-cloud">Guardar como copia</button><button class="primary" id="project-overwrite" hidden>Sobrescribir archivo</button></div><p class="note" id="project-location">Abre un diseño de la nube desde Mis diseños para actualizarlo.</p><label for="project-list">Proyectos de este navegador</label><select id="project-list" size="5"></select><div class="buttons"><button id="project-load-local" hidden>Abrir seleccionado</button><button id="project-close">Cerrar</button></div><p id="project-status" role="status"></p></dialog>
-<script type="module" src="editor.mjs?v=16"></script></body></html>
+<script type="module" src="editor.mjs?v=17"></script></body></html>

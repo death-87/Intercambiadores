@@ -271,13 +271,17 @@ def mostrar_piping(validar_equipo=None):
             **pdf_ack,
             **preparar_descarga_pdf(*st.session_state['jn_piping_pdf']),
         }
-    value=declarar_piping()(initial_data=st.session_state.get('jn_piping_design'),load_token=st.session_state['jn_piping_load_token'],imported=st.session_state.get('jn_piping_imported',False),equipment_import=st.session_state.get('jn_piping_pending_equipment'),equipment_import_token=st.session_state.get('jn_piping_equipment_import_token'),project_cloud_ready=project_authorized, owner_exports=project_authorized, project_target={'name': target['name'], 'designId': target['design_id']} if target else None,project_ack=st.session_state.get('jn_project_ack'),pdf_ack=pdf_ack,height=720,key='jn_piping_editor',default=None)
+    value=declarar_piping()(initial_data=st.session_state.get('jn_piping_design'),load_token=st.session_state['jn_piping_load_token'],imported=st.session_state.get('jn_piping_imported',False),reference_import=st.session_state.get('jn_piping_reference_import') if project_authorized else None,equipment_import=st.session_state.get('jn_piping_pending_equipment'),equipment_import_token=st.session_state.get('jn_piping_equipment_import_token'),project_cloud_ready=project_authorized, owner_exports=project_authorized, project_target={'name': target['name'], 'designId': target['design_id']} if target else None,project_ack=st.session_state.get('jn_project_ack'),pdf_ack=pdf_ack,height=720,key='jn_piping_editor',default=None)
     st.session_state['jn_piping_imported']=False
     download_area = st.empty()
     export_error = None
-    if isinstance(value,dict) and value.get('token') == st.session_state['jn_piping_load_token'] and value.get('action') in ('update','export_pdf','equipment_applied','equipment_error','edit_equipment','save_project'):
+    if isinstance(value,dict) and value.get('token') == st.session_state['jn_piping_load_token'] and value.get('action') in ('update','export_pdf','reference_applied','equipment_applied','equipment_error','edit_equipment','save_project'):
         try:
             design=validar_piping(value.get('design'));st.session_state['jn_piping_design']=design
+            if value['action'] == 'reference_applied' and project_authorized:
+                pendiente = st.session_state.get('jn_piping_reference_import')
+                if pendiente and value.get('referenceToken') == pendiente['token']:
+                    st.session_state.pop('jn_piping_reference_import', None)
             if value['action']=='save_project' and value.get('eventId')!=st.session_state.get('jn_project_save_event'):
                 st.session_state['jn_project_save_event']=value.get('eventId')
                 try:

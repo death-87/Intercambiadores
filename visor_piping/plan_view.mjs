@@ -33,7 +33,7 @@ export function createPlanView(canvas, select) {
     const near = hitTargets
       .map(target => ({target, distance: distanceToPath(point,target.path)}))
       .filter(hit => hit.distance <= 10)
-      .sort((a,b) => a.distance - b.distance || a.target.path.length - b.target.path.length);
+      .sort((a,b) => a.distance - b.distance || Number(a.target.kind === 'reference') - Number(b.target.kind === 'reference') || a.target.path.length - b.target.path.length);
     if (near.length) select(near[0].target);
   });
   return function draw(layout, design, options) {
@@ -64,9 +64,17 @@ export function createPlanView(canvas, select) {
       }),
       ...layout.freePorts.filter(port=>port.id!=='origin').map(port=>({id:port.id,kind:'ports',tag:port.label,path:[port.position]})),
     ];
+    const referencePaths = (options.referenceLayout?.nodes || []).flatMap(node => [
+      {kind:'reference', tag:node.tag, path:pathFor(node)},
+      ...(node.branch ? [{kind:'reference', tag:node.tag, path:[node.center,node.branch.position]}] : []),
+    ]);
+    const referenceMarkers = [
+      ...(design.reference?.externalObjects || []),
+      ...(design.reference?.equipments || []),
+    ].map(object => ({kind:'reference', tag:object.tag, path:[object.position]}));
     const active = item => item.kind===options.selected?.kind && item.id===options.selected?.id;
     const selectedItems = [...paths,...markers].filter(active);
-    const extent = (options.detail && selectedItems.length ? selectedItems : [...paths,...markers]).flatMap(item=>item.path);
+    const extent = (options.detail && selectedItems.length ? selectedItems : [...paths,...markers,...referencePaths,...referenceMarkers]).flatMap(item=>item.path);
     if (!extent.length) extent.push([0,0,0]);
     const valuesX = extent.map(p=>p[horizontal]), valuesY = extent.map(p=>p[vertical]);
     const minX = Math.min(...valuesX), maxX = Math.max(...valuesX);
@@ -115,6 +123,15 @@ export function createPlanView(canvas, select) {
       label(number.format(coordinate),x,height-13,colors.ink,true);
     }
     label(xLabel+' (mm) · '+yLabel+' vertical',width/2,20,colors.ink,true);
+    for (const item of [...referencePaths, ...referenceMarkers]) {
+      const path = item.path.map(project);
+      stroke(path, '#8ea4ae', 3);
+      if (path.length === 1 || path.every(([x,y]) => Math.hypot(x-path[0][0], y-path[0][1]) < .5)) {
+        context.fillStyle = '#8ea4ae';
+        context.fillRect(path[0][0]-3,path[0][1]-3,6,6);
+      }
+      hitTargets.push({...item,path});
+    }
     for(const item of paths){
       const path=item.path.map(project), color=active(item)?colors.picked:colors.pipe;
       stroke(path,color,active(item)?7:4);

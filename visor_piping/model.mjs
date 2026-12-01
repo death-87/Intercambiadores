@@ -34,6 +34,10 @@ export function validateDesign(d,catalog){
  for(const c of d.components)if(c?.kind==='latrolet'&&typeof c.parentPort==='string'&&d.components.some(host=>host?.id===c.parentPort?.split(':')[0]&&host.kind==='elbow'))c.kind='elbolet';
  const axes=['+X','-X','+Y','-Y','+Z','-Z'];if(!axes.includes(d.direction))throw Error('Dirección inicial inválida.');
  if(typeof d.id!=='string'||d.id.length>80||typeof d.title!=='string'||d.title.length>120)throw Error('Identificación de proyecto inválida.');
+ if (Object.hasOwn(d, 'reference')) {
+  if (!d.reference || Object.hasOwn(d.reference, 'reference')) throw Error('Referencia de piping inválida.');
+  validateDesign(d.reference, catalog);
+ }
  validateExternalObjects(d.externalObjects);
  validateEquipmentList(d,catalog);const ids=new Set(),ports=new Set(['origin',...equipmentPorts(d,catalog).map(p=>p.id)]),used=new Set();
  for(const c of d.components){

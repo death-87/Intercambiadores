@@ -110,6 +110,11 @@ def validar_piping(diseno):
             raise ValueError('Identificación del diseño inválida.')
     if diseno.get('direction') not in {'+X','-X','+Y','-Y','+Z','-Z'}:
         raise ValueError('Dirección inicial inválida.')
+    if 'reference' in diseno:
+        referencia = diseno['reference']
+        if not isinstance(referencia, dict) or 'reference' in referencia:
+            raise ValueError('Referencia de piping inválida.')
+        validar_piping(referencia)
     componentes = diseno.get('components')
     if not isinstance(componentes,list) or len(componentes)>200:
         raise ValueError('El diseño admite hasta 200 componentes.')
