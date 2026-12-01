@@ -2,6 +2,12 @@ import {pipeFrame} from './pipe_path.mjs';
 
 export const EXTERNAL_TYPES={support:'Soporte de concreto',tank:'Estanque de almacenamiento'};
 
+export function supportTagSeries(tag) {
+ const match = tag.trim().match(/^(.*?)[\s_-]*(\d+)$/u);
+ const prefix = match?.[1].trim().replace(/[\s_-]+/g, '-').toLocaleUpperCase('es');
+ return prefix && /\p{L}/u.test(prefix) ? prefix : null;
+}
+
 export function validateExternalObjects(objects=[]){
  if(!Array.isArray(objects)||objects.length>100)throw Error('Se admiten hasta 100 elementos externos.');
  const ids=new Set();

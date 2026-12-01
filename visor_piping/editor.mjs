@@ -3,7 +3,7 @@ import {supportDimensions} from './support_dimensions.mjs';
 import {hasInletWeld,weldDimensions} from './weld_dimensions.mjs';
 import {seatedSupport,followLockedSupports} from './support_anchor.mjs';
 import {createRuler} from './ruler.mjs';
-import {EXTERNAL_TYPES,supportPosition,supportLocked} from './external.mjs';
+import {EXTERNAL_TYPES,supportPosition,supportLocked,supportTagSeries} from './external.mjs';
 import {drawExternalObject} from './external_view.mjs';
 import {replaceComponent,REPLACEMENTS} from './replace_component.mjs';
 import {drawPoncho as drawPonchoGeometry} from './poncho_view.mjs';
@@ -130,6 +130,13 @@ function refreshElementColor(){
  elementColorControls.hidden=!object;
  elementColorInput.value=object?.[key]||object?.color||'#3977aa';
  elementColorReset.disabled=!object?.[key];
+ const valve = object?.kind === 'valve' ? object : null;
+ $('valve-color-controls').hidden = !valve;
+ if (valve) {
+  const inherited = savedLineColor(componentLineRoots().get(valve.id));
+  $('valve-color').value = valve.elementColor || inherited || '#3977aa';
+  $('valve-color-reset').disabled = !valve.elementColor;
+ }
 }
 function setElementColor(color){
  const {collection,id,key,object}=selectedColorTarget();
@@ -246,13 +253,32 @@ function applyExternal(snap=false){
 }
 
 const countLabel=(count,singular,plural)=>count+' '+(count===1?singular:plural);
+function refreshSupportColorSeries(supports) {
+ const select = $('support-color-series');
+ const previous = select.value;
+ const series = new Map();
+ for (const support of supports) {
+  const prefix = supportTagSeries(support.tag);
+  if (prefix) series.set(prefix, (series.get(prefix) || 0) + 1);
+ }
+ select.replaceChildren(new Option('Todos los soportes (' + supports.length + ')', ''),
+  ...[...series].sort(([a], [b]) => a.localeCompare(b, 'es', {numeric: true})).map(
+   ([prefix, count]) => new Option(prefix + ' (' + count + ')', prefix)
+  ));
+ select.value = series.has(previous) ? previous : '';
+ select.disabled = !supports.length;
+ $('support-bulk-color').disabled = !supports.length;
+ $('support-color-apply').disabled = !supports.length;
+}
+
 function refresh(){
  const north=design.northRose||{visible:false,locked:false,angleDeg:0};$('north-visible').checked=north.visible;$('north-locked').checked=north.locked;$('north-angle').value=north.angleDeg;$('north-angle').disabled=north.locked;$('north-canvas').hidden=!north.visible;
  refreshLineColor();refreshExternalUI();
  $('title').value=design.title;$('direction').value=design.direction;$('direction').disabled=design.components.length>0;const counts=[countLabel(design.components.length,'componente','componentes')];
- const supports=(design.externalObjects||[]).filter(object=>object.kind==='support').length;
+ const supports=(design.externalObjects||[]).filter(object=>object.kind==='support');
+ refreshSupportColorSeries(supports);
  const welds=design.components.filter(component=>component.weldTag).length;
- if(supports)counts.push(countLabel(supports,'soporte','soportes'));
+ if(supports.length)counts.push(countLabel(supports.length,'soporte','soportes'));
  if(welds)counts.push(countLabel(welds,'cordón','cordones'));
  $('count').textContent=counts.join(' · ');$('project').textContent=design.title;$('empty').hidden=design.components.length>0||(design.equipments||[]).length>0||(design.externalObjects||[]).length>0;
  $('port').replaceChildren(...result.freePorts.map(p=>new Option(p.label+(p.nps?' · '+item(catalog,p.nps).label:''),p.id)));$('port').value=activePort;
@@ -1296,6 +1322,23 @@ distributeSupports.onclick=guard(()=>{
  if(mutate(next=>{next.externalObjects=next.externalObjects.map(object=>updated.get(object.id)||object);}))
   status(ordered.length+' soportes normalizados y distribuidos por TAG en todo el diseño.');
 });
+$('support-color-apply').onclick = () => {
+ const series = $('support-color-series').value;
+ const color = $('support-bulk-color').value;
+ const targets = new Set((design.externalObjects || [])
+  .filter(object => object.kind === 'support' && (!series || supportTagSeries(object.tag) === series))
+  .filter(object => object.elementColor !== color)
+  .map(object => object.id));
+ if (!targets.size) return;
+ if (mutate(next => {
+  for (const object of next.externalObjects) {
+   if (targets.has(object.id)) object.elementColor = color;
+  }
+ })) status('Color aplicado a ' + countLabel(targets.size, 'soporte', 'soportes') + '.');
+};
+$('valve-color').onchange = () => setElementColor($('valve-color').value);
+$('valve-color-reset').onclick = () => setElementColor(null);
+
 $('external-add').onclick=guard(()=>{
  const kind=$('external-kind').value,support=kind==='support';
  if(support&&design.supportsLocked)throw Error('Desbloquea los soportes antes de agregar uno.');
