@@ -233,7 +233,7 @@ class PipingTests(unittest.TestCase):
         ]
         design['externalObjects'][0].update(inletGuides=True, inletGuideSide='left', guides=True)
         filas = filas_distancias_soportes(design)
-        self.assertEqual([fila[1:4] for fila in filas], [
+        self.assertEqual(filas, [
             ['SP1', 'SP2', '100.0'], ['SP2', 'SP3', '100.0'],
         ])
         buf = io.BytesIO()
@@ -244,12 +244,37 @@ class PipingTests(unittest.TestCase):
         first_page = reader.pages[0].extract_text()
         self.assertLess(reader.pages[0].images[0].image.width, capture.width)
         self.assertIn('Distancias entre soportes', first_page)
-        self.assertIn('Comentario del SP3', first_page)
-        self.assertIn('Guías perfil L', first_page)
-        self.assertEqual(filas[1][6:], ['No', 'Sí · entrada: izq.; salida: ambos lados'])
+        self.assertNotIn('Comentario del SP3', first_page.split('Observaciones del estado de soportes')[0])
         text = '\n'.join(page.extract_text() for page in reader.pages)
+        self.assertIn('Comentario del SP3', text)
+        self.assertIn('Guías perfil L', text)
+        self.assertIn('Sí · entrada: izq.; salida: ambos lados', text)
+        self.assertLess(text.index('Distancias entre soportes'), text.index('Observaciones del estado de soportes'))
         self.assertIn('Isométrico ampliado', text)
         self.assertNotIn('Vistas interrumpidas', text)
+
+    def test_pdf_distancias_en_dos_columnas_y_varias_hojas(self):
+        from PIL import Image
+        from pypdf import PdfReader
+        from piping import pdf_piping
+
+        self.design['externalObjects'] = [
+            {'id': str(i), 'tag': f'SP-{i:03}', 'kind': 'support', 'a': 200, 'b': 400,
+             'height': 100, 'position': [i * 10, 0, 0], 'rotation': [0, 0, 0],
+             'seatPipe': 'p1', 'seatMM': i * 10}
+            for i in range(1, 101)
+        ]
+        buf = io.BytesIO()
+        Image.new('RGB', (3200, 1800), 'white').save(buf, format='PNG')
+        reader = PdfReader(io.BytesIO(pdf_piping(self.design, buf.getvalue())))
+        texts = [page.extract_text() for page in reader.pages]
+        distance_pages = [text for text in texts if 'Distancias entre soportes' in text]
+        self.assertGreaterEqual(len(distance_pages), 2)
+        self.assertEqual(distance_pages[0].count('Desde'), 2)
+        self.assertEqual(sum(text.count('10.0') for text in distance_pages), 99)
+        text = '\n'.join(texts)
+        self.assertLess(text.rindex('Distancias entre soportes'), text.index('Observaciones del estado de soportes'))
+        self.assertIn('SP-100', text)
 
     def test_exportacion_pdf(self):
         from PIL import Image
@@ -259,10 +284,9 @@ class PipingTests(unittest.TestCase):
         data=pdf_piping(self.design,buf.getvalue());reader=PdfReader(io.BytesIO(data))
         text='\n'.join(page.extract_text() for page in reader.pages)
         self.assertTrue(reader.pages[0].images)
-        self.assertIn('Listado de materiales', text)
+        self.assertNotIn('Listado de materiales', text)
         self.assertIn('Jndigital',text)
-        self.assertIn('300#',text)
-        self.assertIn('Codo 45',text)
+        self.assertNotIn('Codo 45',text)
         with self.assertRaises(ValueError):pdf_piping(self.design,b'invalid')
 
 
