@@ -48,7 +48,7 @@ export function setupWorkspace({catalog, webgl, state, select, insert, preview: 
     switch(el('explorer-kind').value){
       case 'components':
         return layout.nodes.map(node=>({id:node.id,kind:'components',tag:node.tag,
-          subtitle:node.kind==='pipe' ? item(catalog,node.nps).label+' · '+mm(node.length) : TYPES[node.kind]}));
+          subtitle:node.kind==='pipe' ? item(catalog,node.nps).label+' · '+mm(node.length) : (node.nippleType ? 'Niple ' + node.nippleType.toUpperCase() : TYPES[node.kind])}));
       case 'supports':
         return (design.externalObjects||[]).filter(object=>object.kind==='support')
           .sort((a,b)=>a.tag.localeCompare(b.tag,'es',{numeric:true}))

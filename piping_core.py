@@ -50,13 +50,28 @@ def validar_equipos(diseno):
     return puertos
 
 
+EXTREMOS_VALVULA = {
+    'flanged': ('flanged', 'flanged'), 'threaded': ('threaded', 'threaded'),
+    'sw': ('socket', 'socket'), 'sw-npt': ('socket', 'threaded'), 'npt-sw': ('threaded', 'socket'),
+}
+EXTREMOS_NIPLE = {
+    'sw': ('welded', 'welded'), 'npt': ('threaded', 'threaded'),
+    'sw-npt': ('welded', 'threaded'), 'npt-sw': ('threaded', 'welded'),
+}
+
+
 def conexion_piping(c,extremo,parent_kind=None):
     if c['kind']=='gauge' and (extremo!='threaded' or parent_kind!='pipe'):
         raise ValueError('El manómetro requiere un niple con salida NPT macho.')
-    roscada=(c['kind'] in ('couplingNPT','halfCouplingNPT','gauge') or c['kind']=='valve' and c.get('valveConnection')=='threaded' or
+    entrada_valvula = EXTREMOS_VALVULA[c.get('valveConnection', 'flanged')][0] if c['kind'] == 'valve' else None
+    roscada=(c['kind'] in ('couplingNPT','halfCouplingNPT','gauge') or entrada_valvula == 'threaded' or
              c['kind']=='elbow' and c.get('outletEnd')=='threaded')
-    entrada='threaded' if (c['kind']=='pipe' and (c.get('inletEnd')=='threaded' or c.get('inletEnd')!='welded' and extremo=='threaded')) or roscada else 'plain'
+    entrada='threaded' if (c['kind']=='pipe' and (c.get('inletEnd')=='threaded' or c.get('inletEnd')!='welded' and extremo=='threaded')) or roscada else entrada_valvula or 'plain'
     if c['parentPort']!='origin':
+        if extremo == 'socket' and (c['kind'] != 'pipe' or entrada != 'plain'):
+            raise ValueError('La salida SW requiere un tramo recto o niple con extremo liso.')
+        if entrada == 'socket' and extremo not in ('plain', 'threaded'):
+            raise ValueError('La entrada SW requiere un extremo liso.')
         if extremo=='threaded' and entrada!='threaded':raise ValueError('El extremo NPT requiere un accesorio con conexión roscada NPT compatible.')
         if extremo!='threaded' and entrada=='threaded':raise ValueError('Configura primero una salida roscada NPT en el componente anterior.')
         if extremo=='threaded' and (parent_kind=='pipe')==(c['kind']=='pipe'):raise ValueError('La unión NPT necesita una rosca macho y una hembra.')
@@ -156,7 +171,15 @@ def validar_piping(diseno):
         if type(c.get('longRadius',False)) is not bool or c.get('longRadius') and (c['kind']!='elbow' or c.get('outletEnd')=='threaded'):
             raise ValueError('El codo LR requiere extremos BW.')
         if any(c.get(key,'welded') not in ('welded','flanged','threaded','vent45') for key in ('outletEnd','branchEnd')):raise ValueError('Terminación de extremo inválida.')
-        if c.get('inletEnd','auto') not in ('auto','welded','threaded') or c.get('valveConnection','flanged') not in ('flanged','threaded') or c.get('outletEnd')=='threaded' and c['kind'] not in ('pipe','elbow') or c.get('branchEnd')=='threaded':raise ValueError('Tipo de conexión inválido.')
+        if c.get('inletEnd','auto') not in ('auto','welded','threaded') or c.get('valveConnection','flanged') not in tuple(EXTREMOS_VALVULA) or c.get('outletEnd')=='threaded' and c['kind'] not in ('pipe','elbow') or c.get('branchEnd')=='threaded':raise ValueError('Tipo de conexión inválido.')
+        if c['kind'] == 'valve' and c['valveType'] != 'gate' and c.get('valveConnection') in ('sw', 'sw-npt', 'npt-sw'):
+            raise ValueError('SW y mixta están disponibles para válvulas de compuerta.')
+        if 'nippleType' in c:
+            variante = c['nippleType']
+            if (c['kind'] != 'pipe' or not isinstance(variante, str) or variante not in EXTREMOS_NIPLE
+                    or c['lengthMM'] != 100 or c.get('pipeCurveDeg')
+                    or (c.get('inletEnd'), c.get('outletEnd')) != EXTREMOS_NIPLE[variante]):
+                raise ValueError('El niple requiere extremos compatibles y un avance de 100 mm.')
         if c.get('outletEnd')=='vent45' and c['kind']!='pipe' or c.get('branchEnd')=='vent45':
             raise ValueError('El corte de venteo solo se admite en la salida de un niple.')
         entrada, extremo, clase=puertos[puerto]
@@ -210,10 +233,12 @@ def validar_piping(diseno):
         alivio=c['kind']=='valve' and c['valveType'] in ('psv','rv')
         salida=c['outNps'] if c['kind'] in ('reducer','weldolet','sockolet','thredolet','latrolet','elbolet','poncho') or alivio else nps
         tipo_salida='threaded' if c['kind']=='thredolet' or (roscada and c['kind']!='halfCouplingNPT') or c['kind']=='pipe' and c.get('outletEnd')=='threaded' else 'flanged' if c['kind'] in ('pipe','elbow','tee','reducer') and c.get('outletEnd')=='flanged' or c['kind']=='valve' or c['kind'] in ('flange','flangeSW') and extremo!='flanged' else 'plain'
+        if c['kind'] == 'valve':
+            tipo_salida = EXTREMOS_VALVULA[c.get('valveConnection', 'flanged')][1]
         if c['kind'] not in ('cap','gauge') and c.get('outletEnd')!='vent45':puertos[c['id']+':out']=(salida,tipo_salida,c.get('outletRating',rating) if alivio else rating)
         if c['kind']=='tee':puertos[c['id']+':branch']=(nps if c.get('teeEntry')=='branch' else c['branchNps'],'flanged' if c.get('branchEnd')=='flanged' else 'plain',rating)
         if c['kind'] in ('pipe','elbow'):puertos[c['id']+':tap']=(nps,'run',rating)
-        if c['kind'] in ('tee','pipe') and puerto=='origin':puertos[c['id']+':in']=(inlet_nps,'plain',rating)
+        if c['kind'] in ('tee','pipe') and puerto=='origin':puertos[c['id']+':in']=(inlet_nps,inlet_type if c['kind']=='pipe' else 'plain',rating)
         ids.add(c['id']);usados.add(puerto)
     validar_detalles(diseno)
     if 'northRose' in diseno:
@@ -247,7 +272,7 @@ def materiales_piping(diseno):
         rating=clase if extremo=='flanged' else c['rating']
         parent_kind=next((x['kind'] for x in diseno['components'] if x['id']==c['parentPort'].split(':')[0]),None)
         inlet_type,roscada=conexion_piping(c,extremo,parent_kind)
-        adaptador=not roscada and ((c['kind'] not in ('flange','flangeSW','valve','cap') and extremo=='flanged') or (c['kind'] in ('valve','cap') and c['parentPort']!='origin' and extremo=='plain'))
+        adaptador=not roscada and ((c['kind'] not in ('flange','flangeSW','valve','cap') and extremo=='flanged') or ((c['kind']=='cap' or c['kind']=='valve' and inlet_type=='flanged') and c['parentPort']!='origin' and extremo=='plain'))
         if adaptador:agregar('flange',inlet_nps,rating)
         if c['kind'] in ('pipe','elbow','tee','reducer') and c.get('outletEnd')=='flanged':agregar('flange',c['outNps'] if c['kind']=='reducer' else nps,rating)
         if c['kind']=='tee' and c.get('branchEnd')=='flanged':agregar('flange',nps if c.get('teeEntry')=='branch' else branch_nps,rating)
@@ -255,6 +280,10 @@ def materiales_piping(diseno):
         salida=c['outNps'] if c['kind'] in ('reducer','weldolet','sockolet','thredolet','latrolet','elbolet','poncho') or alivio else branch_nps if c['kind']=='tee' and branch_nps!=nps else None
         end_thread=c['kind']=='pipe' and c.get('outletEnd')=='threaded'
         terminacion=' · roscado NPT hembra' if roscada and c['kind']=='elbow' else ' · roscada NPT' if roscada else ' · NPT '+('ambos extremos' if inlet_type=='threaded' and end_thread else 'entrada' if inlet_type=='threaded' else 'salida') if c['kind']=='pipe' and (inlet_type=='threaded' or end_thread) else ''
+        if c.get('nippleType'):
+            terminacion = ' · Niple ' + c['nippleType'].upper()
+        if c['kind'] == 'valve' and c.get('valveConnection') in ('sw', 'sw-npt', 'npt-sw'):
+            terminacion = ' · ' + c['valveConnection'].upper()
         if c.get('catalogElbolet'):terminacion+=' · BW STD/XS · MSS SP-97'
         if c['kind']=='elbow' and c.get('longRadius'):terminacion+=' · LR BW · ASME B16.9'
         if c['kind']=='reducer':terminacion+=' · ASME B16.9'
@@ -263,12 +292,14 @@ def materiales_piping(diseno):
         if c.get('outletEnd')=='vent45':terminacion=' · venteo a 45°'+(' · entrada NPT macho' if inlet_type=='threaded' else '')
         if c['kind']=='poncho':
             terminacion+=' · L '+format(c.get('padLengthMM',max(250,MEDIDAS[c['outNps']]['odMM']*2)),'g')+' mm · e '+format(c.get('padThicknessMM',6),'g')+' mm · '+format(c.get('padCoverageDeg',160),'g')+'°'
-        agregar(c['kind'],nps,'NPT' if roscada else rating+' / '+c.get('outletRating',rating) if alivio else rating,salida,c['lengthMM'],c['bendAngle'] if c['kind']=='elbow' else c['valveType'] if c['kind']=='valve' else c['reduction'],terminacion)
+        agregar(c['kind'],nps,'NPT' if roscada and (c['kind'] != 'valve' or c.get('valveConnection') == 'threaded') else rating+' / '+c.get('outletRating',rating) if alivio else rating,salida,c['lengthMM'],c['bendAngle'] if c['kind']=='elbow' else c['valveType'] if c['kind']=='valve' else c['reduction'],terminacion)
         tipo='threaded' if c['kind']=='thredolet' or (roscada and c['kind']!='halfCouplingNPT') or end_thread else 'flanged' if c['kind'] in ('pipe','elbow','tee','reducer') and c.get('outletEnd')=='flanged' or c['kind']=='valve' or c['kind'] in ('flange','flangeSW') and extremo!='flanged' else 'plain'
+        if c['kind'] == 'valve':
+            tipo = EXTREMOS_VALVULA[c.get('valveConnection', 'flanged')][1]
         if c['kind'] not in ('cap','gauge') and c.get('outletEnd')!='vent45':puertos[c['id']+':out']=(c['outNps'] if c['kind'] in ('reducer','weldolet','sockolet','thredolet','latrolet','elbolet','poncho') or alivio else nps,tipo,c.get('outletRating',rating) if alivio else rating)
         if c['kind']=='tee':puertos[c['id']+':branch']=(nps if c.get('teeEntry')=='branch' else c['branchNps'],'flanged' if c.get('branchEnd')=='flanged' else 'plain',rating)
         if c['kind'] in ('pipe','elbow'):puertos[c['id']+':tap']=(nps,'run',rating)
-        if c['kind'] in ('tee','pipe') and c['parentPort']=='origin':puertos[c['id']+':in']=(inlet_nps,'plain',rating)
+        if c['kind'] in ('tee','pipe') and c['parentPort']=='origin':puertos[c['id']+':in']=(inlet_nps,inlet_type if c['kind']=='pipe' else 'plain',rating)
     output=list(rows.values())
     for repair in diseno.get('repairs',[]):
         host=next(c for c in diseno['components'] if c['id']==repair['hostId'])

@@ -6,6 +6,7 @@ import {sortComponents} from './equipment.mjs';
 export function splitPipe(design,id,distance,catalog,newId){
  const d=structuredClone(design),before=compute(d,catalog),node=before.nodes.find(n=>n.id===id),c=d.components.find(n=>n.id===id);
  if(!node||c.kind!=='pipe')throw Error('Elige un punto sobre un tramo de tubo.');
+ if(c.nippleType)throw Error('El niple de 100 mm es un componente completo. Selecciona un tramo de tubería para dividirlo.');
  if(!Number.isFinite(distance)||distance<10||c.lengthMM-distance<10)throw Error('Deja al menos 10 mm a cada extremo de la soldadura.');
  if(d.components.length>=200||d.components.some(c=>c.id===newId))throw Error('No es posible agregar otro segmento.');
  if((d.repairs||[]).some(r=>r.hostId===id&&r.startMM<distance&&r.startMM+r.lengthMM>distance))throw Error('La soldadura cruza una reparación. Elige un punto fuera del refuerzo o parche.');

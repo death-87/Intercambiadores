@@ -1,7 +1,7 @@
 import {pipeFrame} from './pipe_path.mjs';
 
 export function hasInletWeld(node) {
- return node.origin.id !== 'origin' && node.origin.endType === 'plain' && !node.hideInletWeld;
+ return node.origin.id !== 'origin' && ['plain','socket'].includes(node.origin.endType) && !node.hideInletWeld;
 }
 
 export function weldDimensions(result) {
