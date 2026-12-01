@@ -256,14 +256,6 @@ def mostrar_piping(validar_equipo=None):
     if 'jn_piping_load_token' not in st.session_state:st.session_state['jn_piping_load_token']='inicio'
     from piping_r2 import mostrar_cuenta, guardar_proyecto
     project_config, project_authorized = mostrar_cuenta()
-    with st.expander('Importar respaldo JSON'):
-        upload=st.file_uploader('Diseño de piping',type=['json'],key='jn_piping_import')
-        if st.button('Abrir diseño',key='jn_piping_import_apply',disabled=upload is None):
-            try:
-                raw=upload.getvalue()
-                if len(raw)>32_000_000:raise ValueError('El JSON supera 32 MB.')
-                design=validar_piping(json.loads(raw));st.session_state.pop('jn_r2_target', None);st.session_state['jn_piping_design']=design;st.session_state['jn_piping_import_sequence']=st.session_state.get('jn_piping_import_sequence',0)+1;st.session_state['jn_piping_load_token']=hashlib.sha256(raw).hexdigest()+':'+str(st.session_state['jn_piping_import_sequence']);st.session_state['jn_piping_imported']=True
-            except (ValueError,TypeError,KeyError) as e:st.error(str(e))
     target = st.session_state.get('jn_r2_target') if project_authorized else None
     pdf_ack = st.session_state.get('jn_piping_pdf_ack') if project_authorized else None
     if pdf_ack and pdf_ack['ok'] and 'jn_piping_pdf' in st.session_state:
@@ -294,7 +286,7 @@ def mostrar_piping(validar_equipo=None):
                     project = guardar_proyecto(project_config, value['eventId'], name, design, target if overwrite else None)
                     st.session_state['jn_r2_target'] = project
                     st.session_state['jn_project_ack'] = {'eventId': value['eventId'], 'ok': True, 'project': {'name': project['name']}, 'overwrite': overwrite}
-                    st.session_state.pop('jn_r2_projects', None)
+                    st.session_state.pop('jn_r2_project_entries', None)
                 except ValueError as error:st.session_state['jn_project_ack']={'eventId':value['eventId'],'ok':False,'error':str(error)}
                 st.rerun()
             if value['action']=='edit_equipment' and value.get('eventId')!=st.session_state.get('jn_piping_edit_event'):
