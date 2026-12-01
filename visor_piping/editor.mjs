@@ -42,7 +42,7 @@ for(const section of document.querySelectorAll('details.control-section, details
 const uid=()=>((globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2)).replaceAll('-',''));
 let selectedExternalId=null,externalFormObject=null,weldSelection=null;
 let selectedRepairId=null,selectedAnnotationId=null,marking=false,weldMode=false,detailTimer=null;
-const STORAGE='jndigital.piping.design.v1';let design=blankDesign(),result=compute(design,catalog),selected=null,selectedEquipmentId=null,continuationId=null,activePort='origin',undo=[],redo=[],loaded=false,loadToken=null,timer=null,labelsVisible=true,serverArgs={},storageWarning='';
+const STORAGE='jndigital.piping.design.v1';let design=blankDesign(),result=compute(design,catalog),selected=null,selectedEquipmentId=null,continuationId=null,activePort='origin',undo=[],redo=[],loaded=false,loadToken=null,timer=null,labelsVisible=false,serverArgs={},storageWarning='';
 const send=(type,data={})=>window.parent.postMessage({isStreamlitMessage:true,type,...data},'*');
 function height(){send('streamlit:setFrameHeight',{height:Math.max(540,document.body.scrollHeight+8)});}
 function status(text,error=false){$('status').textContent=text+(storageWarning&&!error?' · '+storageWarning:'');$('status').classList.toggle('error',error||!!storageWarning);}
@@ -432,7 +432,7 @@ let totalSize=1500,capturing=false;
 function equipmentForm(){const e=(design.equipments||[]).find(e=>e.id===$('equipment').value);for(const [id,i] of [['equipment-x',0],['equipment-y',1],['equipment-z',2]])$(id).value=e?.position[i]??0;$('equipment-rotation').value=e?.rotationDeg??0;$('equipment-apply').disabled=!e;$('equipment-remove').disabled=!e;$('equipment-edit').disabled=!e?.sourceDesign;}
 function addNameplate(group,e){
  const canvas=document.createElement('canvas');canvas.width=1024;canvas.height=384;const ctx=canvas.getContext('2d');ctx.fillStyle='#102a3b';ctx.fillRect(0,0,1024,384);ctx.strokeStyle='#76d4bd';ctx.lineWidth=12;ctx.strokeRect(14,14,996,356);ctx.textAlign='center';ctx.fillStyle='#76d4bd';ctx.font='36px sans-serif';ctx.fillText('JNDIGITAL · EQUIPO',512,95);ctx.fillStyle='#ffffff';let font=110;do{ctx.font='bold '+font+'px sans-serif';font-=4;}while(ctx.measureText(e.tag).width>920&&font>20);ctx.fillText(e.tag,512,250,920);
- const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;const plate=mesh(new THREE.BoxGeometry(.90,.34,.018),new THREE.MeshBasicMaterial({map:texture}),group);plate.name='Nameplate · '+e.tag;
+ const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;const plate=mesh(new THREE.BoxGeometry(.90,.34,.018),new THREE.MeshBasicMaterial({map:texture}),group);plate.name='Nameplate · '+e.tag;plate.visible=labelsVisible;
  if(e.nameplate?.matrix){plate.matrixAutoUpdate=false;plate.matrix.fromArray(e.nameplate.matrix);}else{const box=new THREE.Box3().setFromObject(group),size=box.getSize(new THREE.Vector3()),center=box.getCenter(new THREE.Vector3()),width=Math.min(900,Math.max(250,size.x*.6));plate.scale.set(width/.9,width/.9,width/.9);plate.rotation.x=Math.PI/2;plate.position.set(center.x,box.min.y-12,center.z);}
 }
 function equipmentKey(e){return e.asset.data.object.uuid+'|'+e.tag+'|'+JSON.stringify(e.nameplate||null);}
@@ -791,15 +791,17 @@ function colorPipeGroup(group,color,valveBodyOnly=false){
  });
 }
 $('north-visible').onchange=()=>mutate(d=>{d.northRose={visible:$('north-visible').checked,locked:d.northRose?.locked||false,angleDeg:d.northRose?.angleDeg||0};});$('north-locked').onchange=()=>mutate(d=>{d.northRose={visible:d.northRose?.visible||false,angleDeg:d.northRose?.angleDeg||0,locked:$('north-locked').checked};});$('north-angle').onchange=()=>{if(design.northRose?.locked)return;mutate(d=>{d.northRose={visible:d.northRose?.visible||false,locked:false,angleDeg:Number($('north-angle').value)};});};
-const supportDrawing=new THREE.Group();supportDrawing.name='Cotas y TAG de soportes y cordones';scene.add(supportDrawing);
-$('support-tags').onchange=renderModel;$('support-dimensions').onchange=renderModel;
-$('weld-dimensions').onchange=renderModel;
+const drawingOverlays=new THREE.Group();drawingOverlays.name='Cotas y TAG con controles propios';scene.add(drawingOverlays);
+for (const id of ['support-tags', 'tank-tags', 'valve-tags', 'support-dimensions', 'weld-dimensions']) {
+ $(id).onchange = renderModel;
+}
 function drawTankTag(object, group) {
- if (object.tagPlacement === 'hidden') return;
+ if (!$('tank-tags').checked || object.tagPlacement === 'hidden') return;
  const {a: diameter, height} = object;
  const radius = diameter / 2;
  const top = new THREE.Vector3(0, 0, height);
  const sprite = label(object.tag, group.localToWorld(top.clone()).toArray());
+ drawingOverlays.add(sprite);
  const localView = new THREE.Vector3();
  const worldRotation = new THREE.Quaternion();
  sprite.userData.surfaceAnchor = view => {
@@ -812,7 +814,7 @@ function drawTankTag(object, group) {
 }
 
 function drawValveTag(node, group) {
- if (node.tagPlacement === 'hidden') return;
+ if (!$('valve-tags').checked || node.tagPlacement === 'hidden') return;
  const bounds = new THREE.Box3().setFromObject(group);
  const center = v(node.center);
  const range = bounds.getSize(new THREE.Vector3()).length();
@@ -828,10 +830,12 @@ function drawValveTag(node, group) {
   const near = surface(side) ?? center.clone().addScaledVector(side, node.odMM / 2);
   const far = surface(side.clone().negate()) ?? center.clone().addScaledVector(side, -node.odMM / 2);
   const sprite = label(node.tag, near.toArray());
+  drawingOverlays.add(sprite);
   sprite.userData.surfaceAnchor = view => view.dot(side) >= 0 ? near : far;
  } else {
   const top = surface(new THREE.Vector3(0, 0, 1)) ?? new THREE.Vector3(center.x, center.y, bounds.max.z);
   const sprite = label(node.tag, top.toArray());
+  drawingOverlays.add(sprite);
   sprite.userData.surfaceAnchor = () => top;
  }
 }
@@ -841,10 +845,10 @@ function drawDimension(dim, offset, color) {
  const material = new THREE.LineBasicMaterial({color, depthTest:false});
  for (const path of [points, [dim.points[0], points[0]], [dim.points.at(-1), points.at(-1)]]) {
   const geometry = new THREE.BufferGeometry().setFromPoints(path.map(v));
-  supportDrawing.add(new THREE.Line(geometry, material));
+  drawingOverlays.add(new THREE.Line(geometry, material));
  }
  const caption = dim.distance.toLocaleString('es-CL', {maximumFractionDigits:1});
- supportDrawing.add(label(caption, add(dim.midpoint, offset), true));
+ drawingOverlays.add(label(caption, add(dim.midpoint, offset), true));
 }
 
 function renderModel(){
@@ -852,7 +856,7 @@ function renderModel(){
  if(!renderer){workspace.draw();return;}
  const lineRoots=componentLineRoots();
  const componentsById=new Map(design.components.map(c=>[c.id,c]));
- clear(supportDrawing);clear(pipeModel);clear(externalGroup);clear(repairsGroup);clear(annotationsGroup);clear(portsGroup);clear(labelsGroup);syncEquipmentModels();
+ clear(drawingOverlays);clear(pipeModel);clear(externalGroup);clear(repairsGroup);clear(annotationsGroup);clear(portsGroup);clear(labelsGroup);syncEquipmentModels();
  for(const n of result.nodes){const group=new THREE.Group();group.userData.id=n.id;pipeModel.add(group);const f={...n.flange,rating:n.rating};
   if(n.outletEndFlange)drawFlange(n.end,n.endAxis,{...n.outletEndFlange,rating:n.rating},group);
   if(n.branch?.flangeSpec)drawFlange(n.branch.bodyPosition,n.branch.axis,{...n.branch.flangeSpec,rating:n.rating},group);
@@ -907,7 +911,7 @@ function renderModel(){
  drawRepairs(repairsGroup,details,result,repairMat,weldMaterial);createAnnotations(annotationsGroup,details);
  const box=new THREE.Box3().setFromObject(model);totalSize=box.isEmpty()?1500:Math.max(box.getSize(new THREE.Vector3()).length(),500);grid.position.z=box.isEmpty()?-1:box.min.z-40;
  for(const repair of design.repairs||[]){const node=result.nodes.find(n=>n.id===repair.hostId),frame=pipeFrame(node,repair.startMM+repair.lengthMM/2),point=add(frame.point,mul(normal(frame.axis,repair.rollDeg),node.odMM/2+repair.thicknessMM+totalSize*.025));label(repair.tag,point);}
- for(const group of externalGroup.children){const object=design.externalObjects.find(item=>item.id===group.userData.externalId),bounds=new THREE.Box3().setFromObject(group),center=bounds.getCenter(new THREE.Vector3());if(object.kind==='tank')drawTankTag(object,group);else if($('support-tags').checked)supportDrawing.add(label(object.tag,[center.x,center.y,bounds.max.z+totalSize*.025],true));}
+ for(const group of externalGroup.children){const object=design.externalObjects.find(item=>item.id===group.userData.externalId),bounds=new THREE.Box3().setFromObject(group),center=bounds.getCenter(new THREE.Vector3());if(object.kind==='tank')drawTankTag(object,group);else if($('support-tags').checked)drawingOverlays.add(label(object.tag,[center.x,center.y,bounds.max.z+totalSize*.025],true));}
  if ($('support-dimensions').checked) {
   for (const dim of supportDimensions(design, result)) {
    const drop = Math.max(80, dim.from.height, dim.to.height) + totalSize * .04;
@@ -949,7 +953,7 @@ function highlight(){refreshWeldedLength();refreshElementColor();workspace.draw(
 function arrangeLabels(){
  camera.updateMatrixWorld();const size=renderer.getSize(new THREE.Vector2()),w=size.x,h=size.y,units=(camera.top-camera.bottom)/camera.zoom/h,font=capturing?22:11,occupied=[];
  const view = camera.getWorldDirection(new THREE.Vector3()).negate();
- const sprites = [...(labelsVisible ? labelsGroup.children : []), ...supportDrawing.children].filter(item => item.isSprite);
+ const sprites = [...(labelsVisible ? labelsGroup.children : []), ...drawingOverlays.children].filter(item => item.isSprite);
  sprites.sort((a,b) => Number(Boolean(b.userData.surfaceAnchor)) - Number(Boolean(a.userData.surfaceAnchor)));
  for (const sprite of sprites) {
   const data = sprite.userData;
@@ -1138,7 +1142,7 @@ async function capture(){
  if(!renderer)throw Error('La captura isométrica requiere WebGL.');
  const insertionWasVisible=insertionMarker.visible;insertionMarker.visible=false;
  const old={position:camera.position.clone(),target:controls.target.clone(),up:camera.up.clone(),left:camera.left,right:camera.right,top:camera.top,bottom:camera.bottom,zoom:camera.zoom,near:camera.near,far:camera.far,bg:scene.background},size=renderer.getSize(new THREE.Vector2()),pixel=renderer.getPixelRatio(),box=scene.getObjectByName('selection-box');
- const labelSprites=[...labelsGroup.children,...supportDrawing.children].filter(item=>item.isSprite);
+ const labelSprites=[...labelsGroup.children,...drawingOverlays.children].filter(item=>item.isSprite);
  for(const sprite of labelSprites)sprite.material.color.setHex(sprite.userData.supportLabel?0x000000:0x1b3446);
  const exportWelds=[],exportWeldMaterial=new THREE.MeshBasicMaterial({color:0x111111});
  capturing=true;controls.enabled=false;
@@ -1453,7 +1457,16 @@ $('model-angle').onchange=()=>fit($('model-angle').value);
 for(const id of ['new','example','project-open','load','save','png','pdf']){
  $(id).addEventListener('click',()=>{const menu=$(id).closest('details');if(menu)menu.open=false;});
 }
-$('labels').onclick=()=>{labelsVisible=!labelsVisible;labelsGroup.visible=labelsVisible;$('labels').textContent=labelsVisible?'Ocultar TAG':'Mostrar TAG';workspace.draw();};
+$('labels').onclick=()=>{
+ labelsVisible = !labelsVisible;
+ labelsGroup.visible = labelsVisible;
+ for (const equipment of equipmentModel.children) {
+  const plate = equipment.children.find(child => child.name.startsWith('Nameplate · '));
+  if (plate) plate.visible = labelsVisible;
+ }
+ $('labels').textContent = labelsVisible ? 'Ocultar otros TAG' : 'Mostrar otros TAG';
+ workspace.draw();
+};
 $('png').onclick=guard(async()=>{const data=await capture();const a=document.createElement('a');a.href=data;a.download=filename()+'.png';a.click();});
 let pendingPdfExport = null;
 let pdfExportTimer;

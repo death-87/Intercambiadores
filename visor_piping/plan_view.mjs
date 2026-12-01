@@ -48,13 +48,14 @@ export function createPlanView(canvas, select) {
     context.setTransform(ratio,0,0,ratio,0,0);
     const [horizontal,vertical] = projections[options.projection];
     const [xLabel,yLabel] = axisLabels[options.projection];
+    const tagFor = (element, enabled) => enabled && element.tagPlacement !== 'hidden' ? element.tag : '';
     const paths = layout.nodes.flatMap(node => [
-      {id:node.id, kind:'components', tag:node.kind==='valve' && node.tagPlacement==='hidden' ? '' : node.tag, path:pathFor(node)},
+      {id:node.id, kind:'components', tag:tagFor(node, node.kind === 'valve' ? options.valveTags : options.labels), path:pathFor(node)},
       ...(node.branch ? [{id:node.id, kind:'components', path:[node.center,node.branch.position]}] : []),
     ]);
     const markers = [
       ...layout.nodes.filter(node=>hasInletWeld(node)).map(node=>({id:node.id,kind:'welds',tag:node.weldTag,path:[node.start]})),
-      ...(design.externalObjects || []).map(object=>({id:object.id,kind:object.kind==='support'?'supports':'external',tag:object.kind==='tank' && object.tagPlacement==='hidden' ? '' : object.tag,path:[object.position]})),
+      ...(design.externalObjects || []).map(object=>({id:object.id,kind:object.kind==='support'?'supports':'external',tag:tagFor(object, object.kind === 'tank' ? options.tankTags : options.supportTags),path:[object.position]})),
       ...(design.equipments || []).map(equipment=>({id:equipment.id,kind:'equipment',tag:equipment.tag,path:[equipment.position]})),
       ...(design.annotations || []).map(annotation=>({id:annotation.id,kind:'annotations',tag:annotation.number,path:[annotationPoint(annotation,layout,design)]})),
       ...(design.repairs || []).map(repair=>{
@@ -123,7 +124,7 @@ export function createPlanView(canvas, select) {
       }
       hitTargets.push({...item,path});
     }
-    if (options.labels) for(const item of paths) {
+    for(const item of paths) {
       if (!item.tag) continue;
       const [x,y] = project(item.path[Math.floor((item.path.length-1)/2)]);
       const last = project(item.path.at(-1));
@@ -146,7 +147,7 @@ export function createPlanView(canvas, select) {
         context.lineWidth=2;
         context.strokeRect(x-8,y-8,16,16);
       }
-      if((item.kind==='supports'?options.supportTags:options.labels&&item.kind!=='ports') || active(item)) label(item.tag,x,y+(item.kind==='welds'?-12:20),item.kind==='supports'?'#000':color,active(item),item.kind!=='supports');
+      if(item.kind==='supports'||item.kind==='external'||options.labels&&item.kind!=='ports') label(item.tag,x,y+(item.kind==='welds'?-12:20),item.kind==='supports'?'#000':color,active(item),item.kind!=='supports');
       hitTargets.push({...item,path:[[x,y]]});
     }
     const drawDimension = (dim, offset, color) => {
