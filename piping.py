@@ -22,16 +22,7 @@ from visor_piping import declarar_piping
 
 
 def guias_perfil_l(soporte):
-    cantos = []
-    for nombre, activo, lado in (
-        ('entrada', 'inletGuides', 'inletGuideSide'),
-        ('salida', 'guides', 'outletGuideSide'),
-    ):
-        if soporte.get(activo) is True:
-            seleccion = soporte.get(lado)
-            ubicacion = 'izq.' if seleccion == 'left' else 'der.' if seleccion == 'right' else 'ambos lados'
-            cantos.append(f'{nombre}: {ubicacion}')
-    return 'Sí · ' + '; '.join(cantos) if cantos else 'No'
+    return 'Sí' if soporte.get('inletGuides') is True or soporte.get('guides') is True else 'No'
 
 
 def filas_distancias_soportes(diseno):
