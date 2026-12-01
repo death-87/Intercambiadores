@@ -41,6 +41,8 @@ export function validateDesign(d,catalog){
   if(!ports.has(c.parentPort)||(used.has(c.parentPort)&&!c.parentPort.endsWith(':tap'))||c.parentPort.endsWith(':tap')!==isOlet(c))throw Error('Hay una conexión inexistente u ocupada.');
   for(const field of ['nps','outNps','branchNps']){if(typeof c[field]!=='number'||!Number.isFinite(c[field]))throw Error('Medida nominal inválida.');item(catalog,c[field]);}
   if(!RATINGS.includes(c.rating)||typeof c.tag!=='string'||c.tag.length>40)throw Error('TAG o clase inválidos.');
+  if(c.kind==='valve' && Object.hasOwn(c,'tagPlacement') && !['top','side','hidden'].includes(c.tagPlacement))
+   throw Error('Ubicación del TAG de válvula inválida.');
   for(const [k,min,max] of [['lengthMM',10,100000],['radiusMM',10,100000],['branchLengthMM',10,100000],['rollDeg',-3600,3600]])if(typeof c[k]!=='number'||!Number.isFinite(c[k])||c[k]<min||c[k]>max)throw Error('Dimensión inválida: '+k);
   for(const [key,limit] of [['pipeXMM',100000],['pipeYMM',100000],['pipeZMM',100000],['pipeYawDeg',3600],['pipePitchDeg',90],['pipeCurveDeg',170],['pipeCurveRollDeg',3600]])if(c[key]!==undefined&&(typeof c[key]!=='number'||!Number.isFinite(c[key])||Math.abs(c[key])>limit))throw Error('Ángulo del tramo inválido: '+key);
   for(const key of ['segmentBase','segmentGroup'])if(c[key]!==undefined&&(typeof c[key]!=='string'||c[key].length>64))throw Error('Identificación de segmento inválida.');

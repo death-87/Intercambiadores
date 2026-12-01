@@ -49,12 +49,12 @@ export function createPlanView(canvas, select) {
     const [horizontal,vertical] = projections[options.projection];
     const [xLabel,yLabel] = axisLabels[options.projection];
     const paths = layout.nodes.flatMap(node => [
-      {id:node.id, kind:'components', tag:node.tag, path:pathFor(node)},
+      {id:node.id, kind:'components', tag:node.kind==='valve' && node.tagPlacement==='hidden' ? '' : node.tag, path:pathFor(node)},
       ...(node.branch ? [{id:node.id, kind:'components', path:[node.center,node.branch.position]}] : []),
     ]);
     const markers = [
       ...layout.nodes.filter(node=>hasInletWeld(node)).map(node=>({id:node.id,kind:'welds',tag:node.weldTag,path:[node.start]})),
-      ...(design.externalObjects || []).map(object=>({id:object.id,kind:object.kind==='support'?'supports':'external',tag:object.tag,path:[object.position]})),
+      ...(design.externalObjects || []).map(object=>({id:object.id,kind:object.kind==='support'?'supports':'external',tag:object.kind==='tank' && object.tagPlacement==='hidden' ? '' : object.tag,path:[object.position]})),
       ...(design.equipments || []).map(equipment=>({id:equipment.id,kind:'equipment',tag:equipment.tag,path:[equipment.position]})),
       ...(design.annotations || []).map(annotation=>({id:annotation.id,kind:'annotations',tag:annotation.number,path:[annotationPoint(annotation,layout,design)]})),
       ...(design.repairs || []).map(repair=>{

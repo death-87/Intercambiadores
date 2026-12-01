@@ -10,6 +10,8 @@ export function validateExternalObjects(objects=[]){
    !Object.hasOwn(EXTERNAL_TYPES,object.kind)||typeof object.tag!=='string'||!object.tag.trim()||object.tag.length>60)
    throw Error('Identificación de elemento externo inválida.');
   ids.add(object.id);
+  if(object.kind==='tank' && Object.hasOwn(object,'tagPlacement') && !['top','side','hidden'].includes(object.tagPlacement))
+   throw Error('Ubicación del TAG de estanque inválida.');
   if(object.kind==='support' && Object.hasOwn(object,'comment') &&
      (typeof object.comment!=='string'||Array.from(object.comment).length>500))
    throw Error('El comentario del soporte admite hasta 500 caracteres.');

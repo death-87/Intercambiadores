@@ -83,6 +83,8 @@ def validar_elementos_externos(objetos):
         ):
             raise ValueError("Identificación de elemento externo inválida.")
         ids.add(identificador)
+        if objeto['kind'] == 'tank' and objeto.get('tagPlacement', 'top') not in ('top', 'side', 'hidden'):
+            raise ValueError('Ubicación del TAG de estanque inválida.')
         if objeto['kind'] == 'support':
             comentario = objeto.get('comment', '')
             if not isinstance(comentario, str) or len(comentario) > 500:
@@ -125,6 +127,8 @@ def validar_piping(diseno):
                 raise ValueError('Medida nominal fuera del catálogo.')
         if c.get('rating') not in CLASES or not isinstance(c.get('tag'),str) or len(c['tag'])>40:
             raise ValueError('TAG o clase inválidos.')
+        if c['kind'] == 'valve' and c.get('tagPlacement', 'top') not in ('top', 'side', 'hidden'):
+            raise ValueError('Ubicación del TAG de válvula inválida.')
         for k, minimo, maximo in (('lengthMM',10,100000),('radiusMM',10,100000),('branchLengthMM',10,100000),('rollDeg',-3600,3600)):
             value=c.get(k)
             if type(value) not in (int,float) or not math.isfinite(value) or not minimo<=value<=maximo:

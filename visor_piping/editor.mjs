@@ -61,7 +61,7 @@ function filename(){return (design.title||'Piping').replace(/[^\p{L}\p{N}_.-]+/g
 function nextTag(kind){const prefix=kind==='valve'&&['psv','rv'].includes($('valve-type').value)?$('valve-type').value.toUpperCase():{pipe:'P',elbow:'C',tee:'T',poncho:'PR',weldolet:'WO',sockolet:'SO',thredolet:'TH',latrolet:'LO',elbolet:'EO',reducer:'R',valve:'V',flange:'F',flangeSW:'FSW',couplingSW:'CSW',halfCouplingSW:'MCSW',couplingNPT:'CNPT',halfCouplingNPT:'MCNPT',cap:'BC',gauge:'PI'}[kind];let n=1;while(design.components.some(c=>c.tag===prefix+String(n).padStart(2,'0')))n++;return prefix+String(n).padStart(2,'0');}
 for(const id of ['nps','out-nps','tee-run-nps'])for(const row of catalog.items)$(id).add(new Option(row.label,row.nps));
 function context(){if(['weldolet','sockolet','thredolet','latrolet','elbolet','poncho'].includes(kindValue()))return result.ports.get($('run-pipe').value+':tap');return selected?result.nodes.find(n=>n.id===selected)?.origin:result.ports.get(activePort);}
-function defaults(){$('elbolet-profile').value='catalog';for(const id of ['pipe-x','pipe-y','pipe-z','pipe-yaw','pipe-pitch','pipe-curve','pipe-curve-roll'])$(id).value=0;const kind=kindValue();let host=result.nodes.find(n=>n.id===$('run-pipe').value);if(['weldolet','sockolet','thredolet','latrolet','elbolet','poncho'].includes(kind)&&(host?.kind!==(kind==='elbolet'?'elbow':'pipe')||(kind==='elbolet'&&host.bendAngle!==90))){$('run-pipe').value=result.nodes.find(n=>n.kind===(kind==='elbolet'?'elbow':'pipe')&&(kind!=='elbolet'||n.bendAngle===90))?.id||'';}const p=context(),nps=p?.nps||Number($('nps').value)||2,od=item(catalog,nps).odMM;$('nps').value=nps;$('tag').value=nextTag(kind);$('out-nps').value=nps;$('length').value=kind==='pipe'?1000:kind==='flangeSW'?item(catalog,nps).flanges[p?.rating||$('rating').value].lengthMM:isCoupling({kind})?Math.max(25,od):kind==='gauge'?Number((4*Math.max(32,od*.9)).toFixed(1)):kind==='valve'?Math.max(300,od*6):Math.max(100,od*3);$('radius').value=(nps*25.4*1.5).toFixed(2);$('branch-length').value=Math.max(75,od*1.5).toFixed(1);$('roll').value=0;$('tee-entry').value='a';$('tee-run-nps').value=nps;$('outlet-end').value=kind==='elbow'&&p?.threadGender==='male'?'threaded':'welded';$('branch-end').value='welded';$('inlet-end').value='auto';$('valve-connection').value=p?.endType==='threaded'?'threaded':'flanged';if(['weldolet','sockolet','thredolet','latrolet','elbolet','poncho'].includes(kind)){const run=result.nodes.find(n=>n.id===$('run-pipe').value);if(run){$('tap-offset').value=run.length/2;$('tap-offset').max=run.length;$('length').value=100;}}if(kind==='poncho'){const out=catalog.items.filter(r=>r.nps<nps).filter(r=>r.nps<=nps/2).at(-1)||catalog.items.find(r=>r.nps<nps);$('out-nps').value=out?.nps||nps;$('pad-length').value=Math.max(250,item(catalog,Number($('out-nps').value)).odMM*2);$('pad-thickness').value=6;$('pad-coverage').value=160;}conditional();refreshContinuation();}
+function defaults(){$('elbolet-profile').value='catalog';$('valve-tag-placement').value='top';for(const id of ['pipe-x','pipe-y','pipe-z','pipe-yaw','pipe-pitch','pipe-curve','pipe-curve-roll'])$(id).value=0;const kind=kindValue();let host=result.nodes.find(n=>n.id===$('run-pipe').value);if(['weldolet','sockolet','thredolet','latrolet','elbolet','poncho'].includes(kind)&&(host?.kind!==(kind==='elbolet'?'elbow':'pipe')||(kind==='elbolet'&&host.bendAngle!==90))){$('run-pipe').value=result.nodes.find(n=>n.kind===(kind==='elbolet'?'elbow':'pipe')&&(kind!=='elbolet'||n.bendAngle===90))?.id||'';}const p=context(),nps=p?.nps||Number($('nps').value)||2,od=item(catalog,nps).odMM;$('nps').value=nps;$('tag').value=nextTag(kind);$('out-nps').value=nps;$('length').value=kind==='pipe'?1000:kind==='flangeSW'?item(catalog,nps).flanges[p?.rating||$('rating').value].lengthMM:isCoupling({kind})?Math.max(25,od):kind==='gauge'?Number((4*Math.max(32,od*.9)).toFixed(1)):kind==='valve'?Math.max(300,od*6):Math.max(100,od*3);$('radius').value=(nps*25.4*1.5).toFixed(2);$('branch-length').value=Math.max(75,od*1.5).toFixed(1);$('roll').value=0;$('tee-entry').value='a';$('tee-run-nps').value=nps;$('outlet-end').value=kind==='elbow'&&p?.threadGender==='male'?'threaded':'welded';$('branch-end').value='welded';$('inlet-end').value='auto';$('valve-connection').value=p?.endType==='threaded'?'threaded':'flanged';if(['weldolet','sockolet','thredolet','latrolet','elbolet','poncho'].includes(kind)){const run=result.nodes.find(n=>n.id===$('run-pipe').value);if(run){$('tap-offset').value=run.length/2;$('tap-offset').max=run.length;$('length').value=100;}}if(kind==='poncho'){const out=catalog.items.filter(r=>r.nps<nps).filter(r=>r.nps<=nps/2).at(-1)||catalog.items.find(r=>r.nps<nps);$('out-nps').value=out?.nps||nps;$('pad-length').value=Math.max(250,item(catalog,Number($('out-nps').value)).odMM*2);$('pad-thickness').value=6;$('pad-coverage').value=160;}conditional();refreshContinuation();}
 function conditional(){const root=(selected?design.components.find(c=>c.id===selected)?.parentPort:activePort)==='origin';for(const id of ['pipe-x','pipe-y','pipe-z'])$(id).disabled=!root;$('pipe-position-help').textContent=root?'Mueve el inicio libre y toda su continuación conectada.':'La posición está fijada por la conexión anterior. Edita su dirección o mueve el equipo / tramo inicial.';const kind=kindValue(),relief=kind==='valve'&&['psv','rv'].includes($('valve-type').value),p=context(),nps=p?.nps??Number($('nps').value);$('nps').disabled=p?.nps!==null&&p?.nps!==undefined;if(p?.nps)$('nps').value=p.nps;
  $('rating').disabled=isCoupling({kind})||kind==='gauge'||p?.endType==='flanged'||kind==='valve'&&$('valve-connection').value==='threaded';if(p?.endType==='flanged')$('rating').value=p.rating;
  for(const [id,on] of [['poncho-row',kind==='poncho'],['pipe-shape-row',kind==='pipe'],['tee-entry-row',kind==='tee'],['tee-run-row',kind==='tee'&&$('tee-entry').value==='branch'],['out-row',['reducer','tee','weldolet','sockolet','thredolet','latrolet','elbolet','poncho'].includes(kind)||relief],['length-row',!['elbow','flange','cap'].includes(kind)],['elbow-row',kind==='elbow'],['branch-row',kind==='tee'||relief],['outlet-rating-row',relief&&$('valve-connection').value!=='threaded'],['sockolet-row',['weldolet','sockolet','thredolet','latrolet','elbolet','poncho'].includes(kind)],['olet-angle-row',kind==='elbolet'],['elbolet-rotation-row',kind==='elbolet'&&$('olet-angle').value==='custom'],['ends-row',['pipe','elbow','tee','reducer'].includes(kind)],['branch-end-row',kind==='tee'],['reducer-row',kind==='reducer'],['valve-row',kind==='valve'],['pipe-inlet-row',kind==='pipe']])$(id).hidden=!on;
@@ -103,7 +103,7 @@ function conditional(){const root=(selected?design.components.find(c=>c.id===sel
  $('attach').disabled=!selected||!activePort;$('apply').disabled=!selected;$('delete').disabled=!selected;
  $('add').disabled=Boolean(selected)||catalogFitting&&!$('out-nps').value||kind==='gauge'&&p?.threadGender!=='male'||(['weldolet','sockolet','thredolet','latrolet','elbolet','poncho'].includes(kind)?!$('run-pipe').value:!activePort);
 }
-function form(){const source=selected?design.components.find(c=>c.id===selected):null;return {...(source||{}),padLengthMM:Number($('pad-length').value),padThicknessMM:Number($('pad-thickness').value),padCoverageDeg:Number($('pad-coverage').value),pipeXMM:Number($('pipe-x').value),pipeYMM:Number($('pipe-y').value),pipeZMM:Number($('pipe-z').value),pipeYawDeg:Number($('pipe-yaw').value),pipePitchDeg:Number($('pipe-pitch').value),pipeCurveDeg:Number($('pipe-curve').value),pipeCurveRollDeg:Number($('pipe-curve-roll').value),id:source?.id||'c'+uid().slice(0,24),...(source?.lineColor?{lineColor:source.lineColor}:{}),parentPort:['weldolet','sockolet','thredolet','latrolet','elbolet','poncho'].includes(kindValue())?$('run-pipe').value+':tap':source?.parentPort||activePort,branchYawDeg:Number($('branch-yaw').value),branchPitchDeg:Number($('branch-pitch').value),branchDirection:$('olet-angle').value,tapOffsetMM:kindValue()==='elbolet'?0:Number($('tap-offset').value),teeEntry:$('tee-entry').value,teeRunNps:Number($('tee-run-nps').value),kind:kindValue(),catalogElbolet:kindValue()==='elbolet'&&$('elbolet-profile').value==='catalog',longRadius:$('kind').value==='elbowLR',tag:$('tag').value.trim()||nextTag(kindValue()),nps:Number($('nps').value),outNps:Number($('out-nps').value),branchNps:Number($('out-nps').value),rating:$('rating').value,outletEnd:$('outlet-end').value,branchEnd:$('branch-end').value,outletRating:$('outlet-rating').value,lengthMM:kindValue()==='gauge'?(source?.lengthMM??100):Number($('length').value),...(kindValue()==='gauge'?{gaugeDiameterMM:Number($('length').value)}:{}),radiusMM:Number($('radius').value),branchLengthMM:Number($('branch-length').value),rollDeg:Number($('roll').value),bendAngle:Number($('bend').value),reduction:$('reduction').value,inletEnd:$('inlet-end').value,valveConnection:$('valve-connection').value,valveType:$('valve-type').value};}
+function form(){const source=selected?design.components.find(c=>c.id===selected):null;return {...(source||{}),padLengthMM:Number($('pad-length').value),padThicknessMM:Number($('pad-thickness').value),padCoverageDeg:Number($('pad-coverage').value),pipeXMM:Number($('pipe-x').value),pipeYMM:Number($('pipe-y').value),pipeZMM:Number($('pipe-z').value),pipeYawDeg:Number($('pipe-yaw').value),pipePitchDeg:Number($('pipe-pitch').value),pipeCurveDeg:Number($('pipe-curve').value),pipeCurveRollDeg:Number($('pipe-curve-roll').value),id:source?.id||'c'+uid().slice(0,24),...(source?.lineColor?{lineColor:source.lineColor}:{}),parentPort:['weldolet','sockolet','thredolet','latrolet','elbolet','poncho'].includes(kindValue())?$('run-pipe').value+':tap':source?.parentPort||activePort,branchYawDeg:Number($('branch-yaw').value),branchPitchDeg:Number($('branch-pitch').value),branchDirection:$('olet-angle').value,tapOffsetMM:kindValue()==='elbolet'?0:Number($('tap-offset').value),teeEntry:$('tee-entry').value,teeRunNps:Number($('tee-run-nps').value),kind:kindValue(),catalogElbolet:kindValue()==='elbolet'&&$('elbolet-profile').value==='catalog',longRadius:$('kind').value==='elbowLR',tag:$('tag').value.trim()||nextTag(kindValue()),nps:Number($('nps').value),outNps:Number($('out-nps').value),branchNps:Number($('out-nps').value),rating:$('rating').value,outletEnd:$('outlet-end').value,branchEnd:$('branch-end').value,outletRating:$('outlet-rating').value,lengthMM:kindValue()==='gauge'?(source?.lengthMM??100):Number($('length').value),...(kindValue()==='gauge'?{gaugeDiameterMM:Number($('length').value)}:{}),radiusMM:Number($('radius').value),branchLengthMM:Number($('branch-length').value),rollDeg:Number($('roll').value),bendAngle:Number($('bend').value),reduction:$('reduction').value,inletEnd:$('inlet-end').value,valveConnection:$('valve-connection').value,valveType:$('valve-type').value,...(kindValue()==='valve'?{tagPlacement:$('valve-tag-placement').value}:{})};}
 function componentLineRoots(){
  const roots=new Map();
  for(const component of design.components){
@@ -174,6 +174,7 @@ function refreshExternalUI(){
  if(!active){externalFormObject=null;return;}
  const tank=active.kind==='tank';
  $('external-seat').hidden=tank;
+ $('tank-tag-field').hidden=!tank;
  $('support-comment-field').hidden=tank;
  $('external-a-label').textContent=tank?'Diámetro (mm)':'Largo (mm)';
  $('external-b-label').textContent=tank?'Ancho de escalera (mm)':'Ancho (mm)';
@@ -187,6 +188,7 @@ function refreshExternalUI(){
  if(externalFormObject===serialized)return;
  externalFormObject=serialized;
  $('external-tag').value=active.tag;
+ $('tank-tag-placement').value=active.tagPlacement??'top';
  $('support-comment').value=active.comment || '';
  $('support-guides-in-side').value=active.inletGuideSide||'both';
  $('support-guides-in').checked=active.inletGuides===true;
@@ -219,6 +221,7 @@ function applyExternal(snap=false){
   a:externalNumber('external-a'),b:externalNumber('external-b'),height:externalNumber('external-height'),
   position:axes.map(axis=>externalNumber('external-'+axis)),
   rotation:axes.map(axis=>externalNumber('external-r'+axis))};
+ if(object.kind==='tank') object.tagPlacement=$('tank-tag-placement').value;
  if(object.kind==='support'){
   object.inletGuides=$('support-guides-in').checked;
   object.inletGuideSide=$('support-guides-in-side').value;
@@ -285,7 +288,7 @@ function replacementHelp(){
 $('replace-kind').onchange=replacementHelp;
 function applyReplacement(value){const id=selected;if(!id)return;try{clearTimeout(liveTimer);const next=replaceComponent(design,id,value,catalog);liveSelection=null;setDesign(next);selectNode(id);status('Componente reemplazado. TAG y conexiones conservados. Puedes deshacer el cambio.');}catch(error){selectNode(id);status(error.message,true);}}
 $('replace-component').onclick=()=>{if(!updateSelected())return;applyReplacement($('replace-kind').value);};
-function selectNode(id){clearOtherSelection();const selectedRun=result.nodes.find(n=>n.id===id&&n.kind==='pipe');if(selectedRun)$('repair-host').value=id;const component=design.components.find(c=>c.id===id);if(component&&isOlet(component)){$('run-pipe').value=component.parentPort.split(':')[0];$('tap-offset').value=component.tapOffsetMM;$('branch-yaw').value=component.branchYawDeg??0;$('branch-pitch').value=component.branchPitchDeg??0;$('olet-angle').value=component.branchDirection||(component.branchAngle===45?'inlet':'outlet');}continuationId=id;clearTimeout(liveTimer);liveSelection=null;selected=id;selectedEquipmentId=null;const c=design.components.find(c=>c.id===id);if(c){$('elbolet-profile').value=c.catalogElbolet?'catalog':'manual';for(const [field,key] of [['pad-length','padLengthMM'],['pad-thickness','padThicknessMM'],['pad-coverage','padCoverageDeg'],['pipe-x','pipeXMM'],['pipe-y','pipeYMM'],['pipe-z','pipeZMM'],['pipe-yaw','pipeYawDeg'],['pipe-pitch','pipePitchDeg'],['pipe-curve','pipeCurveDeg'],['pipe-curve-roll','pipeCurveRollDeg'],['outlet-end','outletEnd'],['branch-end','branchEnd'],['tee-entry','teeEntry'],['tee-run-nps','teeRunNps'],['inlet-end','inletEnd'],['valve-connection','valveConnection'],['kind','kind'],['tag','tag'],['nps','nps'],['rating','rating'],['outlet-rating','outletRating'],['length','lengthMM'],['radius','radiusMM'],['branch-length','branchLengthMM'],['roll','rollDeg'],['bend','bendAngle'],['reduction','reduction'],['valve-type','valveType']])$(field).value=(key==='kind'&&c.kind==='reducer'?'reducer-'+c.reduction:key==='kind'&&c.longRadius?'elbowLR':c[key])??(key==='padLengthMM'?250:key==='padThicknessMM'?6:key==='padCoverageDeg'?160:key.startsWith('pipe')?0:key==='inletEnd'?'auto':key==='valveConnection'?'flanged':key==='teeEntry'?'a':key==='teeRunNps'?c.nps:['outletEnd','branchEnd'].includes(key)?'welded':c.rating);$('out-nps').value=c.kind==='tee'?c.branchNps:c.outNps;if(c.kind==='gauge'){const node=result.nodes.find(n=>n.id===id);$('length').value=c.gaugeDiameterMM??Number((node.length-node.odMM*.85).toFixed(3));}status('Seleccionado '+c.tag+'. Los cambios se actualizan automáticamente.');}refresh();highlight();}
+function selectNode(id){clearOtherSelection();const selectedRun=result.nodes.find(n=>n.id===id&&n.kind==='pipe');if(selectedRun)$('repair-host').value=id;const component=design.components.find(c=>c.id===id);if(component&&isOlet(component)){$('run-pipe').value=component.parentPort.split(':')[0];$('tap-offset').value=component.tapOffsetMM;$('branch-yaw').value=component.branchYawDeg??0;$('branch-pitch').value=component.branchPitchDeg??0;$('olet-angle').value=component.branchDirection||(component.branchAngle===45?'inlet':'outlet');}continuationId=id;clearTimeout(liveTimer);liveSelection=null;selected=id;selectedEquipmentId=null;const c=design.components.find(c=>c.id===id);if(c){$('valve-tag-placement').value=c.tagPlacement??'top';$('elbolet-profile').value=c.catalogElbolet?'catalog':'manual';for(const [field,key] of [['pad-length','padLengthMM'],['pad-thickness','padThicknessMM'],['pad-coverage','padCoverageDeg'],['pipe-x','pipeXMM'],['pipe-y','pipeYMM'],['pipe-z','pipeZMM'],['pipe-yaw','pipeYawDeg'],['pipe-pitch','pipePitchDeg'],['pipe-curve','pipeCurveDeg'],['pipe-curve-roll','pipeCurveRollDeg'],['outlet-end','outletEnd'],['branch-end','branchEnd'],['tee-entry','teeEntry'],['tee-run-nps','teeRunNps'],['inlet-end','inletEnd'],['valve-connection','valveConnection'],['kind','kind'],['tag','tag'],['nps','nps'],['rating','rating'],['outlet-rating','outletRating'],['length','lengthMM'],['radius','radiusMM'],['branch-length','branchLengthMM'],['roll','rollDeg'],['bend','bendAngle'],['reduction','reduction'],['valve-type','valveType']])$(field).value=(key==='kind'&&c.kind==='reducer'?'reducer-'+c.reduction:key==='kind'&&c.longRadius?'elbowLR':c[key])??(key==='padLengthMM'?250:key==='padThicknessMM'?6:key==='padCoverageDeg'?160:key.startsWith('pipe')?0:key==='inletEnd'?'auto':key==='valveConnection'?'flanged':key==='teeEntry'?'a':key==='teeRunNps'?c.nps:['outletEnd','branchEnd'].includes(key)?'welded':c.rating);$('out-nps').value=c.kind==='tee'?c.branchNps:c.outNps;if(c.kind==='gauge'){const node=result.nodes.find(n=>n.id===id);$('length').value=c.gaugeDiameterMM??Number((node.length-node.odMM*.85).toFixed(3));}status('Seleccionado '+c.tag+'. Los cambios se actualizan automáticamente.');}refresh();highlight();}
 const wrap=$('viewport'),scene=new THREE.Scene();scene.background=new THREE.Color('#202A34');
 let renderer;
 try {
@@ -791,6 +794,48 @@ $('north-visible').onchange=()=>mutate(d=>{d.northRose={visible:$('north-visible
 const supportDrawing=new THREE.Group();supportDrawing.name='Cotas y TAG de soportes y cordones';scene.add(supportDrawing);
 $('support-tags').onchange=renderModel;$('support-dimensions').onchange=renderModel;
 $('weld-dimensions').onchange=renderModel;
+function drawTankTag(object, group) {
+ if (object.tagPlacement === 'hidden') return;
+ const {a: diameter, height} = object;
+ const radius = diameter / 2;
+ const top = new THREE.Vector3(0, 0, height);
+ const sprite = label(object.tag, group.localToWorld(top.clone()).toArray());
+ const localView = new THREE.Vector3();
+ const worldRotation = new THREE.Quaternion();
+ sprite.userData.surfaceAnchor = view => {
+  if (object.tagPlacement !== 'side') return group.localToWorld(top.clone());
+  group.getWorldQuaternion(worldRotation);
+  localView.copy(view).applyQuaternion(worldRotation.invert());
+  const azimuth = Math.hypot(localView.x, localView.y) > 1e-6 ? Math.atan2(localView.y, localView.x) : 0;
+  return group.localToWorld(new THREE.Vector3(radius * Math.cos(azimuth), radius * Math.sin(azimuth), height / 2));
+ };
+}
+
+function drawValveTag(node, group) {
+ if (node.tagPlacement === 'hidden') return;
+ const bounds = new THREE.Box3().setFromObject(group);
+ const center = v(node.center);
+ const range = bounds.getSize(new THREE.Vector3()).length();
+ const ray = new THREE.Raycaster();
+ const surface = direction => {
+  ray.set(center.clone().addScaledVector(direction, range), direction.clone().negate());
+  return ray.intersectObject(group, true)[0]?.point;
+ };
+ if (node.tagPlacement === 'side') {
+  const side = new THREE.Vector3(-node.axis[1], node.axis[0], 0);
+  if (side.lengthSq() < 1e-8) side.set(1, 0, 0);
+  side.normalize();
+  const near = surface(side) ?? center.clone().addScaledVector(side, node.odMM / 2);
+  const far = surface(side.clone().negate()) ?? center.clone().addScaledVector(side, -node.odMM / 2);
+  const sprite = label(node.tag, near.toArray());
+  sprite.userData.surfaceAnchor = view => view.dot(side) >= 0 ? near : far;
+ } else {
+  const top = surface(new THREE.Vector3(0, 0, 1)) ?? new THREE.Vector3(center.x, center.y, bounds.max.z);
+  const sprite = label(node.tag, top.toArray());
+  sprite.userData.surfaceAnchor = () => top;
+ }
+}
+
 function drawDimension(dim, offset, color) {
  const points = dim.points.map(point => add(point, offset));
  const material = new THREE.LineBasicMaterial({color, depthTest:false});
@@ -862,7 +907,7 @@ function renderModel(){
  drawRepairs(repairsGroup,details,result,repairMat,weldMaterial);createAnnotations(annotationsGroup,details);
  const box=new THREE.Box3().setFromObject(model);totalSize=box.isEmpty()?1500:Math.max(box.getSize(new THREE.Vector3()).length(),500);grid.position.z=box.isEmpty()?-1:box.min.z-40;
  for(const repair of design.repairs||[]){const node=result.nodes.find(n=>n.id===repair.hostId),frame=pipeFrame(node,repair.startMM+repair.lengthMM/2),point=add(frame.point,mul(normal(frame.axis,repair.rollDeg),node.odMM/2+repair.thicknessMM+totalSize*.025));label(repair.tag,point);}
- for(const group of externalGroup.children){const object=design.externalObjects.find(item=>item.id===group.userData.externalId),bounds=new THREE.Box3().setFromObject(group),center=bounds.getCenter(new THREE.Vector3());if(object.kind!=='support')label(object.tag,[center.x,center.y,bounds.max.z+totalSize*.025]);else if($('support-tags').checked)supportDrawing.add(label(object.tag,[center.x,center.y,bounds.max.z+totalSize*.025],true));}
+ for(const group of externalGroup.children){const object=design.externalObjects.find(item=>item.id===group.userData.externalId),bounds=new THREE.Box3().setFromObject(group),center=bounds.getCenter(new THREE.Vector3());if(object.kind==='tank')drawTankTag(object,group);else if($('support-tags').checked)supportDrawing.add(label(object.tag,[center.x,center.y,bounds.max.z+totalSize*.025],true));}
  if ($('support-dimensions').checked) {
   for (const dim of supportDimensions(design, result)) {
    const drop = Math.max(80, dim.from.height, dim.to.height) + totalSize * .04;
@@ -877,7 +922,7 @@ function renderModel(){
   }
  }
  for(const e of design.equipments||[]){const group=equipmentModel.children.find(g=>g.userData.equipmentId===e.id),box=new THREE.Box3().setFromObject(group),center=box.getCenter(new THREE.Vector3());label(e.tag,[center.x,center.y,box.max.z+totalSize*.04]);}
- for(const n of result.nodes){if(n.weldTag)label(n.weldTag,add(n.start,mul(normal(n.axis),Math.max(n.odMM,totalSize*.04))));const shift=Math.max(n.odMM*(n.kind==='valve'?3.3:1.3),totalSize*.06),point=add(n.center,mul(n.normal,shift));const sprite=label(n.tag+(n.kind==='pipe'?' · '+n.length.toFixed(0)+' mm':''),point);sprite.userData.selected=n.id===selected;if(sprite.userData.selected)sprite.material.color.setHex(0xffc66d);const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints([v(n.center),v(point)]),new THREE.LineBasicMaterial({color:0x9eafbd,transparent:true,opacity:.8,depthTest:false}));sprite.userData.line=line;sprite.userData.center=[...n.center];labelsGroup.add(line);}
+ for(const n of result.nodes){if(n.weldTag)label(n.weldTag,add(n.start,mul(normal(n.axis),Math.max(n.odMM,totalSize*.04))));if(n.kind==='valve'){drawValveTag(n,pipeModel.children.find(group=>group.userData.id===n.id));continue;}const shift=Math.max(n.odMM*1.3,totalSize*.06),point=add(n.center,mul(n.normal,shift));const sprite=label(n.tag+(n.kind==='pipe'?' · '+n.length.toFixed(0)+' mm':''),point);sprite.userData.selected=n.id===selected;if(sprite.userData.selected)sprite.material.color.setHex(0xffc66d);const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints([v(n.center),v(point)]),new THREE.LineBasicMaterial({color:0x9eafbd,transparent:true,opacity:.8,depthTest:false}));sprite.userData.line=line;sprite.userData.center=[...n.center];labelsGroup.add(line);}
  for(const p of result.freePorts){if(p.id!=='origin')label(p.label,add(p.position,mul(normal(p.axis),Math.max(80,totalSize*.035))));const r=Math.max(8,Math.min(40,totalSize*.012)),m=mesh(new THREE.SphereGeometry(r,20,16),new THREE.MeshStandardMaterial({color:p.id===activePort?0xf7a73b:0x20b99d,emissive:p.id===activePort?0x422200:0x003329}),portsGroup);m.position.copy(v(p.position));m.userData.portId=p.id;}
  labelsGroup.visible=labelsVisible;grid.scale.setScalar(Math.max(1,totalSize/6000));axes.scale.setScalar(Math.max(1,totalSize/2000));highlight();
 }
@@ -903,14 +948,35 @@ function refreshWeldedLength(){
 function highlight(){refreshWeldedLength();refreshElementColor();workspace.draw();if(!renderer)return;model.traverse(o=>{if(o.isMesh&&o.material){const id=o.parent?.userData.id;/* Materiales compartidos se mantienen neutros; la selección usa un recuadro. */}});const old=scene.getObjectByName('selection-box');if(old){scene.remove(old);old.geometry.dispose();old.material.dispose();}if(selected||selectedEquipmentId||selectedRepairId){const group=selected?pipeModel.children.find(g=>g.userData.id===selected):selectedEquipmentId?equipmentModel.children.find(g=>g.userData.equipmentId===selectedEquipmentId):repairsGroup.children.find(g=>g.userData.repairId===selectedRepairId);if(group){const box=new THREE.BoxHelper(group,0xffc66d);box.name='selection-box';scene.add(box);}}}
 function arrangeLabels(){
  camera.updateMatrixWorld();const size=renderer.getSize(new THREE.Vector2()),w=size.x,h=size.y,units=(camera.top-camera.bottom)/camera.zoom/h,font=capturing?22:11,occupied=[];
- for(const sprite of [...(labelsVisible?labelsGroup.children:[]),...supportDrawing.children].filter(o=>o.isSprite)){
-  const data=sprite.userData,projected=v(data.anchor).project(camera),labelWidth=Math.max(24,data.textWidth*font/data.fontSize),labelHeight=font+5;
+ const view = camera.getWorldDirection(new THREE.Vector3()).negate();
+ const sprites = [...(labelsVisible ? labelsGroup.children : []), ...supportDrawing.children].filter(item => item.isSprite);
+ sprites.sort((a,b) => Number(Boolean(b.userData.surfaceAnchor)) - Number(Boolean(a.userData.surfaceAnchor)));
+ for (const sprite of sprites) {
+  const data = sprite.userData;
+  const anchor = data.surfaceAnchor ? data.surfaceAnchor(view).clone() : v(data.anchor);
+  const projected = anchor.project(camera);
+  const labelWidth = Math.max(24, data.textWidth * font / data.fontSize), labelHeight = font + 5;
   const inside = capturing || [projected.x, projected.y, projected.z].every(value => value >= -1 && value <= 1);
   sprite.visible = inside;
   if (data.line) data.line.visible = inside;
   if (!inside) continue;
-  let x=(projected.x+1)*w/2,y=(1-projected.y)*h/2;x=Math.max(labelWidth/2+12,Math.min(w-labelWidth/2-12,x));y=Math.max(labelHeight+12,Math.min(h-labelHeight-15,y));
-  for(let attempt=0;attempt<14;attempt++){const box={x:x-labelWidth/2-4,y:y-labelHeight/2-3,w:labelWidth+8,h:labelHeight+6};if(!occupied.some(r=>box.x<r.x+r.w&&box.x+box.w>r.x&&box.y<r.y+r.h&&box.y+box.h>r.y)){occupied.push(box);break;}y-=labelHeight+6;if(y<25){y=Math.min(h-30,(1-projected.y)*h/2+labelHeight*(attempt+1));x=Math.min(w-labelWidth/2-12,x+30);}}
+  let x = (projected.x + 1) * w / 2, y = (1 - projected.y) * h / 2;
+  if (!data.surfaceAnchor) {
+   x = Math.max(labelWidth / 2 + 12, Math.min(w - labelWidth / 2 - 12, x));
+   y = Math.max(labelHeight + 12, Math.min(h - labelHeight - 15, y));
+  }
+  for (let attempt = 0; attempt < 14; attempt++) {
+   const box = {x:x-labelWidth/2-4, y:y-labelHeight/2-3, w:labelWidth+8, h:labelHeight+6};
+   if (data.surfaceAnchor || !occupied.some(r=>box.x<r.x+r.w&&box.x+box.w>r.x&&box.y<r.y+r.h&&box.y+box.h>r.y)) {
+    occupied.push(box);
+    break;
+   }
+   y -= labelHeight + 6;
+   if (y < 25) {
+    y = Math.min(h - 30, (1 - projected.y) * h / 2 + labelHeight * (attempt + 1));
+    x = Math.min(w - labelWidth / 2 - 12, x + 30);
+   }
+  }
   sprite.scale.set(units*512*font/data.fontSize,units*80*font/data.fontSize,1);sprite.position.set(x/w*2-1,1-y/h*2,projected.z).unproject(camera);
   if(data.line){const attr=data.line.geometry.getAttribute('position');attr.setXYZ(0,...data.center);attr.setXYZ(1,sprite.position.x,sprite.position.y,sprite.position.z);attr.needsUpdate=true;}
  }
@@ -1144,7 +1210,7 @@ function updateSelected(){
  const edited=form();if(JSON.stringify(current)===JSON.stringify(edited))return true;
  try{const next=structuredClone(design);next.components[next.components.findIndex(c=>c.id===selected)]=edited;if(current.kind==='valve'&&edited.kind==='valve'&&(current.valveConnection||'flanged')!==(edited.valveConnection||'flanged'))adaptValveEdit(next,selected,catalog);next.components=sortComponents(next,catalog).components;setDesign(next,liveSelection!==selected);liveSelection=selected;clearTimeout(liveUndoTimer);liveUndoTimer=setTimeout(()=>{liveSelection=null;},800);status('Cambios actualizados en '+edited.tag+'.');return true;}catch(error){status(error.message,true);return false;}
 }
-for(const id of ['elbolet-profile','pad-length','pad-thickness','pad-coverage','pipe-x','pipe-y','pipe-z','pipe-yaw','pipe-pitch','pipe-curve','pipe-curve-roll','inlet-end','valve-connection','tee-entry','tee-run-nps','branch-yaw','branch-pitch','olet-angle','run-pipe','tap-offset','outlet-end','branch-end','tag','nps','rating','out-nps','outlet-rating','length','radius','branch-length','roll','bend','reduction','valve-type']){
+for(const id of ['elbolet-profile','pad-length','pad-thickness','pad-coverage','pipe-x','pipe-y','pipe-z','pipe-yaw','pipe-pitch','pipe-curve','pipe-curve-roll','inlet-end','valve-connection','tee-entry','tee-run-nps','branch-yaw','branch-pitch','olet-angle','run-pipe','tap-offset','outlet-end','branch-end','tag','nps','rating','out-nps','outlet-rating','length','radius','branch-length','roll','bend','reduction','valve-type','valve-tag-placement']){
  $(id).addEventListener('input',()=>{clearTimeout(liveTimer);if(selected)liveTimer=setTimeout(updateSelected,160);});
  $(id).addEventListener('change',()=>{if(selected)updateSelected();});
 }
