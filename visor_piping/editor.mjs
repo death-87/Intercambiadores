@@ -937,7 +937,17 @@ function renderModel(){
  drawRepairs(repairsGroup,details,result,repairMat,weldMaterial);createAnnotations(annotationsGroup,details);
  const box=new THREE.Box3().setFromObject(model);totalSize=box.isEmpty()?1500:Math.max(box.getSize(new THREE.Vector3()).length(),500);grid.position.z=box.isEmpty()?-1:box.min.z-40;
  for(const repair of design.repairs||[]){const node=result.nodes.find(n=>n.id===repair.hostId),frame=pipeFrame(node,repair.startMM+repair.lengthMM/2),point=add(frame.point,mul(normal(frame.axis,repair.rollDeg),node.odMM/2+repair.thicknessMM+totalSize*.025));label(repair.tag,point);}
- for(const group of externalGroup.children){const object=design.externalObjects.find(item=>item.id===group.userData.externalId),bounds=new THREE.Box3().setFromObject(group),center=bounds.getCenter(new THREE.Vector3());if(object.kind==='tank')drawTankTag(object,group);else if($('support-tags').checked)drawingOverlays.add(label(object.tag,[center.x,center.y,bounds.max.z+totalSize*.025],true));}
+ for (const group of externalGroup.children) {
+  const object = design.externalObjects.find(item => item.id === group.userData.externalId);
+  if (object.kind === 'tank') {
+   drawTankTag(object, group);
+  } else if ($('support-tags').checked) {
+   const top = group.localToWorld(new THREE.Vector3(0, 0, object.height));
+   const sprite = label(object.tag, top.toArray(), true);
+   sprite.userData.nearSupport = true;
+   drawingOverlays.add(sprite);
+  }
+ }
  if ($('support-dimensions').checked) {
   for (const dim of supportDimensions(design, result)) {
    const drop = Math.max(80, dim.from.height, dim.to.height) + totalSize * .04;
@@ -991,13 +1001,29 @@ function arrangeLabels(){
   if (data.line) data.line.visible = inside;
   if (!inside) continue;
   let x = (projected.x + 1) * w / 2, y = (1 - projected.y) * h / 2;
-  if (!data.surfaceAnchor) {
+  if (data.nearSupport) {
+   const gap = font / 2 + 4;
+   const candidates = [[0, -gap], [0, gap], [-12, -gap], [12, -gap], [0, -2 * gap]];
+   const position = candidates.find(([dx,dy]) => {
+    const left = x + dx - labelWidth / 2 - 4, right = left + labelWidth + 8;
+    const top = y + dy - labelHeight / 2 - 3, bottom = top + labelHeight + 6;
+    return left >= 0 && right <= w && top >= 0 && bottom <= h
+     && !occupied.some(box => left < box.x + box.w && right > box.x && top < box.y + box.h && bottom > box.y);
+   });
+   if (!position && !capturing) {
+    sprite.visible = false;
+    continue;
+   }
+   const [dx,dy] = position || candidates[0];
+   x += dx;
+   y += dy;
+  } else if (!data.surfaceAnchor) {
    x = Math.max(labelWidth / 2 + 12, Math.min(w - labelWidth / 2 - 12, x));
    y = Math.max(labelHeight + 12, Math.min(h - labelHeight - 15, y));
   }
   for (let attempt = 0; attempt < 14; attempt++) {
    const box = {x:x-labelWidth/2-4, y:y-labelHeight/2-3, w:labelWidth+8, h:labelHeight+6};
-   if (data.surfaceAnchor || !occupied.some(r=>box.x<r.x+r.w&&box.x+box.w>r.x&&box.y<r.y+r.h&&box.y+box.h>r.y)) {
+   if (data.nearSupport || data.surfaceAnchor || !occupied.some(r=>box.x<r.x+r.w&&box.x+box.w>r.x&&box.y<r.y+r.h&&box.y+box.h>r.y)) {
     occupied.push(box);
     break;
    }

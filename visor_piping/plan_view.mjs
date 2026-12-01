@@ -147,7 +147,7 @@ export function createPlanView(canvas, select) {
         context.lineWidth=2;
         context.strokeRect(x-8,y-8,16,16);
       }
-      if(item.kind==='supports'||item.kind==='external'||options.labels&&item.kind!=='ports') label(item.tag,x,y+(item.kind==='welds'?-12:20),item.kind==='supports'?'#000':color,active(item),item.kind!=='supports');
+      if(item.kind==='supports'||item.kind==='external'||options.labels&&item.kind!=='ports') label(item.tag,x,y+(item.kind==='welds'?-12:item.kind==='supports'?-10:20),item.kind==='supports'?'#000':color,active(item),item.kind!=='supports');
       hitTargets.push({...item,path:[[x,y]]});
     }
     const drawDimension = (dim, offset, color) => {
