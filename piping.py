@@ -176,10 +176,10 @@ def pdf_piping(diseno,imagen,layout="overview"):
     if diseno.get('equipments'):story.extend([p('Equipos: '+', '.join(e['tag'] for e in diseno['equipments'])),Spacer(1,2*mm)])
     story.append(image)
     if soportes:
-        soportes.sort(key=lambda soporte: [
+        soportes.sort(key=lambda soporte: (soporte['tag'].strip().casefold() == 'bloque', [
             int(fragmento) if indice % 2 else fragmento
             for indice, fragmento in enumerate(re.split(r'(\d+)', soporte['tag'].casefold()))
-        ])
+        ]))
         subtitulo = ParagraphStyle('piping_soportes', parent=body, fontSize=11, leading=15,
                                    spaceBefore=8, keepWithNext=True)
         if filas_soportes:

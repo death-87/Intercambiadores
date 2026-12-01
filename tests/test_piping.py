@@ -232,6 +232,10 @@ class PipingTests(unittest.TestCase):
             for i in (3, 1, 2)
         ]
         design['externalObjects'][0].update(inletGuides=True, inletGuideSide='left', guides=True)
+        design['externalObjects'].insert(0, {
+            'id': 'bloque', 'tag': 'Bloque', 'kind': 'support', 'a': 200, 'b': 400,
+            'height': 100, 'position': [0, 0, 0], 'rotation': [0, 0, 0],
+        })
         filas = filas_distancias_soportes(design)
         self.assertEqual(filas, [
             ['SP1', 'SP2', '100.0'], ['SP2', 'SP3', '100.0'],
@@ -250,6 +254,7 @@ class PipingTests(unittest.TestCase):
         self.assertIn('Guías perfil L', text)
         self.assertIn('Comentario del SP3\nSí\n', text)
         self.assertIn('Comentario del SP1\nNo\n', text)
+        self.assertLess(text.index('Comentario del SP3'), text.index('Bloque'))
         self.assertLess(text.index('Distancias entre soportes'), text.index('Observaciones del estado de soportes'))
         self.assertIn('Isométrico ampliado', text)
         self.assertNotIn('Vistas interrumpidas', text)
