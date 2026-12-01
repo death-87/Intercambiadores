@@ -278,6 +278,9 @@ function refresh(){
  $('title').value=design.title;$('direction').value=design.direction;$('direction').disabled=design.components.length>0;const counts=[countLabel(design.components.length,'componente','componentes')];
  const supports=(design.externalObjects||[]).filter(object=>object.kind==='support');
  refreshSupportColorSeries(supports);
+ $('apply-sp-width').disabled = design.supportsLocked || !supports.some(
+  support => supportTagSeries(support.tag) === 'SP' && support.b !== spSupportWidth
+ );
  const welds=design.components.filter(component=>component.weldTag).length;
  if(supports.length)counts.push(countLabel(supports.length,'soporte','soportes'));
  if(welds)counts.push(countLabel(welds,'cordón','cordones'));
@@ -1361,6 +1364,23 @@ $('external-select').onchange=()=>{
  renderModel();
 };
 const standardSupportSize={a:200,b:400,height:100};
+const spSupportWidth = 800;
+function defaultSupportSize(tag) {
+ return supportTagSeries(tag) === 'SP' ? {...standardSupportSize, b:spSupportWidth} : standardSupportSize;
+}
+$('apply-sp-width').onclick = () => {
+ if (design.supportsLocked) return;
+ const targets = (design.externalObjects || []).filter(
+  object => object.kind === 'support' && supportTagSeries(object.tag) === 'SP' && object.b !== spSupportWidth
+ );
+ if (!targets.length) return;
+ const ids = new Set(targets.map(object => object.id));
+ if (mutate(next => {
+  for (const object of next.externalObjects) {
+   if (ids.has(object.id)) object.b = spSupportWidth;
+  }
+ })) status('Ancho de 800 mm aplicado a ' + countLabel(targets.length, 'soporte SP', 'soportes SP') + '.');
+};
 const distributeSupports=document.createElement('button');
 distributeSupports.type='button';distributeSupports.dataset.distributeSupports='';
 distributeSupports.textContent='Normalizar y distribuir todos los soportes';
@@ -1378,7 +1398,7 @@ distributeSupports.onclick=guard(()=>{
  for(const [i,support] of ordered.entries()){
   const station=length*(i+.5)/ordered.length;
   while(station>offset+pipes[index].length){offset+=pipes[index].length;index++;}
-  const object={...support,...standardSupportSize};
+  const object={...support,...defaultSupportSize(support.tag)};
   Object.assign(object,seatedSupport(object,pipes[index],station-offset));
   updated.set(object.id,object);
  }
@@ -1405,10 +1425,19 @@ $('valve-color-reset').onclick = () => setElementColor(null);
 $('external-add').onclick=guard(()=>{
  const kind=$('external-kind').value,support=kind==='support';
  if(support&&design.supportsLocked)throw Error('Desbloquea los soportes antes de agregar uno.');
- const id='ext'+uid(),sequence=(design.externalObjects||[]).length+1;
+ const id='ext'+uid();
+ const existing = design.externalObjects || [];
+ let sequence = existing.length + 1;
+ if (support) {
+  const numbers = new Set(existing.filter(object => supportTagSeries(object.tag) === 'SP')
+   .map(object => Number(object.tag.trim().match(/\d+$/)[0])));
+  sequence = 1;
+  while (numbers.has(sequence)) sequence++;
+ }
+ const tag = (support ? 'SP-' : 'EST-') + sequence;
  const pipe=result.nodes.find(node=>node.id===selected&&node.kind==='pipe');
- const object={id,kind,tag:(support?'SOP-':'EST-')+sequence,
-  ...(support?standardSupportSize:{a:6000,b:850,height:5000}),
+ const object={id,kind,tag,
+  ...(support?defaultSupportSize(tag):{a:6000,b:850,height:5000}),
   position:[0,support?0:4500,0],rotation:[0,0,0]};
  if(support&&pipe){
   try{Object.assign(object,seatedSupport(object,pipe,pipe.length/2));}
