@@ -8,6 +8,33 @@ export function supportTagSeries(tag) {
  return prefix && /\p{L}/u.test(prefix) ? prefix : null;
 }
 
+export function shiftSupportTags(supports, selected, delta) {
+ if (!Number.isSafeInteger(delta) || delta === 0) throw Error('Indica un aumento o una disminución con un número entero.');
+ const numberAtEnd = /^(.*?)([0-9]+)$/u;
+ const canonicalTag = tag => {
+  const series = supportTagSeries(tag);
+  const suffix = tag.trim().match(/[0-9]+$/u);
+  return series && suffix ? JSON.stringify([series, String(BigInt(suffix[0]))]) : tag.trim().toLocaleUpperCase('es');
+ };
+ const occupied = new Set(supports.filter(support => !selected.has(support.id)).map(support => canonicalTag(support.tag)));
+ const changed = new Map();
+ for (const support of supports) {
+  if (!selected.has(support.id)) continue;
+  const parts = support.tag.trim().match(numberAtEnd);
+  if (!parts) throw Error('El TAG ' + support.tag + ' termina sin número.');
+  const number = BigInt(parts[2]) + BigInt(delta);
+  if (number < 1n) throw Error('El TAG ' + support.tag + ' quedaría con un número menor que 1.');
+  const suffix = parts[2].startsWith('0') ? String(number).padStart(parts[2].length, '0') : String(number);
+  const tag = parts[1] + suffix;
+  if (tag.length > 60) throw Error('El TAG ' + tag + ' supera los 60 caracteres.');
+  const key = canonicalTag(tag);
+  if (occupied.has(key)) throw Error('El TAG ' + tag + ' ya está en uso. Revisa la selección o el desplazamiento.');
+  occupied.add(key);
+  changed.set(support.id, tag);
+ }
+ return changed;
+}
+
 export function validateExternalObjects(objects=[]){
  if(!Array.isArray(objects)||objects.length>100)throw Error('Se admiten hasta 100 elementos externos.');
  const ids=new Set();

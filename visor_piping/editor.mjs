@@ -5,7 +5,7 @@ import {supportDimensions} from './support_dimensions.mjs';
 import {hasInletWeld,weldDimensions} from './weld_dimensions.mjs';
 import {seatedSupport,followLockedSupports} from './support_anchor.mjs';
 import {createRuler} from './ruler.mjs';
-import {EXTERNAL_TYPES,supportPosition,supportLocked,supportTagSeries} from './external.mjs';
+import {EXTERNAL_TYPES,supportPosition,supportLocked,supportTagSeries,shiftSupportTags} from './external.mjs';
 import {drawExternalObject} from './external_view.mjs';
 import {replaceComponent,REPLACEMENTS} from './replace_component.mjs';
 import {drawPoncho as drawPonchoGeometry} from './poncho_view.mjs';
@@ -284,12 +284,34 @@ function refreshSupportColorSeries(supports) {
  $('support-color-apply').disabled = !supports.length;
 }
 
+let renumberDesignId;
+function refreshSupportRenumber(supports) {
+ const list = $('support-renumber-list');
+ const checked = new Set(renumberDesignId === design.id
+  ? [...list.querySelectorAll('input:checked')].map(input => input.value) : []);
+ renumberDesignId = design.id;
+ const numbered = supports.filter(support => /[0-9]+$/.test(support.tag.trim()))
+  .sort((a,b) => a.tag.localeCompare(b.tag, 'es', {numeric:true, sensitivity:'base'}));
+ list.replaceChildren(...numbered.map(support => {
+  const input = document.createElement('input');
+  input.type = 'checkbox';
+  input.value = support.id;
+  input.checked = checked.has(support.id);
+  const row = document.createElement('label');
+  row.append(input, support.tag);
+  return row;
+ }));
+ if (!numbered.length) list.textContent = 'Agrega un soporte con un TAG que termine en número.';
+ $('support-renumber-apply').disabled = !list.querySelector('input:checked');
+}
+
 function refresh(){
  const north=design.northRose||{visible:false,locked:false,angleDeg:0};$('north-visible').checked=north.visible;$('north-locked').checked=north.locked;$('north-angle').value=north.angleDeg;$('north-angle').disabled=north.locked;$('north-canvas').hidden=!north.visible;
  refreshLineColor();refreshExternalUI();
  $('title').value=design.title;$('direction').value=design.direction;$('direction').disabled=design.components.length>0;const counts=[countLabel(design.components.length,'componente','componentes')];
  const supports=(design.externalObjects||[]).filter(object=>object.kind==='support');
  refreshSupportColorSeries(supports);
+ refreshSupportRenumber(supports);
  $('apply-sp-width').disabled = design.supportsLocked || !supports.some(
   support => supportTagSeries(support.tag) === 'SP' && support.b !== spSupportWidth
  );
@@ -1507,6 +1529,21 @@ distributeSupports.onclick=guard(()=>{
  }
  if(mutate(next=>{next.externalObjects=next.externalObjects.map(object=>updated.get(object.id)||object);}))
   status(ordered.length+' soportes normalizados y distribuidos por TAG en todo el diseño.');
+});
+$('support-renumber-list').onchange = () => {
+ $('support-renumber-apply').disabled = !$('support-renumber-list').querySelector('input:checked');
+};
+$('support-renumber-apply').onclick = guard(() => {
+ const list = $('support-renumber-list');
+ const selectedIds = new Set([...list.querySelectorAll('input:checked')].map(input => input.value));
+ const supports = (design.externalObjects || []).filter(object => object.kind === 'support');
+ const tags = shiftSupportTags(supports, selectedIds, $('support-renumber-delta').valueAsNumber);
+ if (!tags.size) return;
+ if (mutate(next => {
+  for (const support of next.externalObjects) {
+   if (tags.has(support.id)) support.tag = tags.get(support.id);
+  }
+ })) status('TAG actualizados en ' + countLabel(tags.size, 'soporte', 'soportes') + '.');
 });
 $('support-color-apply').onclick = () => {
  const series = $('support-color-series').value;

@@ -1,5 +1,5 @@
 <!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Jndigital · Piping</title>
-<link rel="stylesheet" href="workspace.css?v=4"><script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script></head><body>
+<link rel="stylesheet" href="workspace.css?v=5"><script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script></head><body>
 <header class="toolbar">
  <div class="project-heading"><span class="product-name">JNDigital · Piping</span><strong id="project"></strong><span id="count" class="project-count"></span></div>
  <div class="project-actions">
@@ -133,6 +133,14 @@
  <label for="support-bulk-color">Color</label><input id="support-bulk-color" type="color" value="#a8a49b">
  <div class="buttons"><button id="support-color-apply" type="button">Aplicar color</button></div>
 </details>
+<details class="control-section" id="section-support-renumber">
+ <summary class="section">Renumerar TAG de soportes</summary>
+ <div id="support-renumber-list" role="group" aria-label="Soportes para renumerar"></div>
+ <label for="support-renumber-delta">Sumar o restar al número del TAG</label>
+ <input id="support-renumber-delta" type="number" step="1" value="1">
+ <p class="note">Usa 1 para subir un número o −1 para bajar un número.</p>
+ <button id="support-renumber-apply" type="button" disabled>Aplicar renumeración</button>
+</details>
 <label for="external-kind">Tipo de elemento</label>
 <select id="external-kind"><option value="support">Soporte de concreto</option><option value="tank">Estanque de almacenamiento</option></select>
 <button id="external-add" type="button">Agregar elemento externo</button>
@@ -180,4 +188,4 @@
 </div>
 <div class="status" id="status" role="status">Edita el diseño o abre un respaldo JSON.</div>
 <dialog id="project-dialog" style="border:1px solid #ccdbe5;border-radius:12px;max-width:540px;width:90%;padding:22px"><h3>Guardar diseño</h3><label for="project-name">Nombre del proyecto</label><input id="project-name" maxlength="120" placeholder="Equipo piping"><div class="buttons"><button class="primary" id="project-save-local" hidden>Guardar en este navegador</button><button id="project-save-cloud">Guardar como copia</button><button class="primary" id="project-overwrite" hidden>Sobrescribir archivo</button></div><p class="note" id="project-location">Abre un diseño de la nube desde Mis diseños para actualizarlo.</p><label for="project-list">Proyectos de este navegador</label><select id="project-list" size="5"></select><div class="buttons"><button id="project-load-local" hidden>Abrir seleccionado</button><button id="project-close">Cerrar</button></div><p id="project-status" role="status"></p></dialog>
-<script type="module" src="editor.mjs?v=20"></script></body></html>
+<script type="module" src="editor.mjs?v=21"></script></body></html>

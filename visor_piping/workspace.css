@@ -121,3 +121,10 @@ summary.section::marker { color:var(--teal); }
   button,select,input { min-height:44px; }
   select,input,textarea { font-size:16px; }
 }
+
+#support-renumber-list {
+  max-height:180px; overflow:auto; padding:4px 8px;
+  border:1px solid var(--border); border-radius:7px;
+}
+#support-renumber-list label { display:flex; align-items:center; gap:7px; margin:0; }
+#support-renumber-list input { width:auto; }
