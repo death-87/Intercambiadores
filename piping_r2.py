@@ -178,6 +178,7 @@ def mostrar_proyectos(config, ready, logged_in, owner):
         st.session_state.pop("jn_r2_delete_pending", None)
     if st.session_state.pop("jn_r2_project_deleted", False):
         st.success("Proyecto borrado.")
+    actualizar = False
     try:
         if "jn_r2_project_entries" not in st.session_state:
             with closing(_client(config)) as client:
@@ -227,19 +228,35 @@ def mostrar_proyectos(config, ready, logged_in, owner):
                         st.session_state.pop("jn_r2_delete_pending", None)
                         st.session_state["jn_r2_project_deleted"] = True
                         st.rerun()
-        if abrir or referenciar:
+        current = st.session_state.get("jn_piping_design") or {}
+        reference = current.get("reference")
+        source_key = current.get("referenceProjectKey")
+        if reference:
+            st.caption(f"Referencia actual · {reference['title']}")
+            actualizar = st.button("Actualizar referencia", disabled=not (source_key or selected))
+            if not source_key:
+                st.caption("Selecciona el proyecto original en la lista para vincular esta referencia guardada.")
+        if abrir or referenciar or actualizar:
             st.session_state.pop("jn_r2_delete_pending", None)
+            key = (source_key or selected) if actualizar else selected
+            if not PROJECT_KEY.fullmatch(key):
+                raise ValueError("Proyecto inválido.")
             with closing(_client(config)) as client:
-                response = client.get_object(Bucket=config["bucket"], Key=selected)
+                response = client.get_object(Bucket=config["bucket"], Key=key)
                 with closing(response["Body"]) as body:
                     raw = body.read(MAX_BYTES + 1)
             if len(raw) > MAX_BYTES:
                 raise ValueError("El diseño supera 32 MB.")
             design = validar_piping(json.loads(raw))
-            if referenciar:
+            if referenciar or actualizar:
+                if actualizar and design["id"] != reference["id"]:
+                    st.error("Selecciona el proyecto original de la referencia para actualizarla.")
+                    return
                 design.pop("reference", None)
+                design.pop("referenceProjectKey", None)
                 st.session_state["jn_piping_reference_import"] = {
-                    "token": uuid.uuid4().hex, "design": design,
+                    "token": uuid.uuid4().hex, "design": design, "projectKey": key,
+                    "refreshId": reference["id"] if actualizar else None,
                 }
             else:
                 st.session_state["jn_r2_target"] = {
@@ -251,4 +268,7 @@ def mostrar_proyectos(config, ready, logged_in, owner):
                 st.session_state["jn_piping_imported"] = True
                 st.session_state.pop("jn_piping_reference_import", None)
     except (BotoCoreError, ClientError, ValueError, TypeError, KeyError):
-        st.error("No se pudieron consultar o abrir los diseños de R2.")
+        st.error(
+            "No se pudo actualizar la referencia. Comprueba que su proyecto original siga guardado."
+            if actualizar else "No se pudieron consultar o abrir los diseños de R2."
+        )

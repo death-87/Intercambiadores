@@ -988,6 +988,7 @@ function refreshReference() {
   }
  }
  $('remove-reference').hidden = !reference;
+ $('load-reference').textContent = reference ? 'Actualizar referencia desde JSON' : 'Cargar referencia de solo lectura (JSON)';
  $('reference-info').hidden = !reference;
  $('reference-info').textContent = reference ? 'Referencia de solo lectura · ' + reference.title : '';
 }
@@ -1615,9 +1616,9 @@ $('save').onclick=guard(()=>{if(detailTimer){clearTimeout(detailTimer);detailTim
  validateDesign(design,catalog);const now=new Date(),stamp=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0')+'_'+String(now.getHours()).padStart(2,'0')+'-'+String(now.getMinutes()).padStart(2,'0')+'-'+String(now.getSeconds()).padStart(2,'0');
  lastBackupFile=filename()+'_'+stamp+'.json';exportFile(lastBackupFile,JSON.stringify(design,null,2),'application/json');lastBackupAt=now.toLocaleString('es-CL');backupInfo(false);status('Respaldo completo preparado: '+(design.equipments||[]).length+' equipos y '+design.components.length+' componentes. Revisa la descarga del archivo JSON.');
 });$('load').onclick=()=>$('file').click();$('file').onchange=guard(async()=>{const f=$('file').files[0];if(!f)return;if(f.size>32e6)throw Error('El JSON supera 32 MB.');setDesign(JSON.parse(await f.text()),true,true);selected=null;defaults();refresh();status('Proyecto abierto: '+(design.equipments||[]).length+' equipos y '+design.components.length+' componentes. Puedes continuar editando.');backupInfo();$('file').value='';});
-function attachReference(source) {
+function attachReference(source, projectKey = null, refreshId = null) {
  validateDesign(source, catalog);
- const {reference: nestedReference, ...snapshot} = source;
+ const {reference: nestedReference, referenceProjectKey: nestedProjectKey, ...snapshot} = source;
  for (const equipment of snapshot.equipments || []) validateAsset(equipment.asset);
  if (!snapshot.components.length && !snapshot.externalObjects?.length && !snapshot.equipments?.length) {
   throw Error('El respaldo no contiene elementos para usar como referencia.');
@@ -1625,7 +1626,17 @@ function attachReference(source) {
  if (snapshot.id === design.id && (design.components.length || design.externalObjects?.length || design.equipments?.length)) {
   throw Error('Abre primero el proyecto nuevo y luego carga la línea anterior como referencia.');
  }
- if (mutate(next => { next.reference = snapshot; })) fit('current');
+ if (refreshId !== null && design.reference?.id !== refreshId) {
+  throw Error('La referencia activa cambió. Selecciona la que quieres actualizar.');
+ }
+ if (mutate(next => {
+  next.reference = snapshot;
+  if (projectKey) next.referenceProjectKey = projectKey;
+  else delete next.referenceProjectKey;
+ })) {
+  if (refreshId === null) fit('current');
+  status(refreshId === null ? 'Referencia cargada: ' + snapshot.title : 'Referencia actualizada: ' + snapshot.title);
+ }
 }
 $('load-reference').onclick = () => $('reference-file').click();
 $('reference-file').onchange = guard(async () => {
@@ -1637,7 +1648,10 @@ $('reference-file').onchange = guard(async () => {
  attachReference(JSON.parse(await file.text()));
 });
 $('remove-reference').onclick = () => {
- if (mutate(next => { delete next.reference; })) fit('current');
+ if (mutate(next => {
+  delete next.reference;
+  delete next.referenceProjectKey;
+ })) fit('current');
 };
 $('example').onclick=guard(async()=>{if((design.components.length||(design.equipments||[]).length||(design.externalObjects||[]).length)&&!confirm('¿Abrir el ejemplo? Podrás recuperar el diseño actual con Deshacer.'))return;selected=null;setDesign(await fetch('./ejemplo.json').then(r=>r.json()));activePort=result.freePorts.at(-1)?.id||'';defaults();refresh();fit('iso');status('Ejemplo cargado. Selecciona un elemento para editarlo o continúa desde un extremo.');});
 $('new').onclick=()=>{if((design.components.length||(design.equipments||[]).length)&&!confirm('¿Comenzar una línea nueva? Descarga antes el JSON si deseas conservar la actual.'))return;selected=null;activePort='origin';setDesign(blankDesign('p'+uid()),true,true);defaults();refresh();};
@@ -1773,7 +1787,7 @@ window.addEventListener('message',e=>{if(e.data.type!=='streamlit:render')return
  if (incomingReference && incomingReference.token !== lastReferenceImport) {
   lastReferenceImport = incomingReference.token;
   try {
-   attachReference(incomingReference.design);
+   attachReference(incomingReference.design, incomingReference.projectKey, incomingReference.refreshId);
   } catch (error) {
    status(error.message, true);
   }

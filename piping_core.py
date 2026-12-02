@@ -125,6 +125,11 @@ def validar_piping(diseno):
             raise ValueError('Identificación del diseño inválida.')
     if diseno.get('direction') not in {'+X','-X','+Y','-Y','+Z','-Z'}:
         raise ValueError('Dirección inicial inválida.')
+    if 'referenceProjectKey' in diseno:
+        origen = diseno['referenceProjectKey']
+        if ('reference' not in diseno or not isinstance(origen, str)
+                or not re.fullmatch(r'designs/[^/]+/[a-f0-9]{64}\.json', origen)):
+            raise ValueError('Vínculo de referencia inválido.')
     if 'reference' in diseno:
         referencia = diseno['reference']
         if not isinstance(referencia, dict) or 'reference' in referencia:
