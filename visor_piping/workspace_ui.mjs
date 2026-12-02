@@ -35,7 +35,7 @@ export function setupWorkspace({catalog, webgl, state, select, insert, preview: 
     el('view-3d').setAttribute('aria-pressed',String(!plan));
     el('view-help').textContent = plan
       ? 'Esquema ortográfico · Selecciona un TAG en el plano o en el ensamblaje'
-      : 'Arrastra para girar · Rueda para acercar · Botón central para desplazar';
+      : 'Arrastra para girar · Rueda para acercar · Ctrl+clic para seleccionar varios soportes';
     el('weld-mode').disabled = plan;
     el('annotation-place').disabled = plan;
     el('weld-mode').title = plan ? 'Usa la inserción por distancia en el plano 2D.' : '';
