@@ -71,7 +71,7 @@ export function createPlanView(canvas, select) {
     const referenceMarkers = [
       ...(design.reference?.externalObjects || []),
       ...(design.reference?.equipments || []),
-    ].map(object => ({kind:'reference', tag:object.tag, path:[object.position]}));
+    ].map(object => ({kind:'reference', referenceSupport:object.kind==='support', tag:object.tag, path:[object.position]}));
     const active = item => item.kind===options.selected?.kind && item.id===options.selected?.id;
     const selectedItems = [...paths,...markers].filter(active);
     const extent = (options.detail && selectedItems.length ? selectedItems : [...paths,...markers,...referencePaths,...referenceMarkers]).flatMap(item=>item.path);
@@ -129,6 +129,9 @@ export function createPlanView(canvas, select) {
       if (path.length === 1 || path.every(([x,y]) => Math.hypot(x-path[0][0], y-path[0][1]) < .5)) {
         context.fillStyle = '#8ea4ae';
         context.fillRect(path[0][0]-3,path[0][1]-3,6,6);
+      }
+      if (item.referenceSupport && options.referenceSupportTags) {
+        label(item.tag,path[0][0],path[0][1]-10,colors.reference,false,false);
       }
       hitTargets.push({...item,path});
     }

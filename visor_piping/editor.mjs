@@ -849,6 +849,14 @@ const drawingOverlays=new THREE.Group();drawingOverlays.name='Cotas y TAG con co
 for (const id of ['support-tags', 'tank-tags', 'valve-tags', 'support-dimensions', 'weld-dimensions']) {
  $(id).onchange = renderModel;
 }
+function drawSupportTag(object, group, overlays, color = 0xffffff) {
+ const top = group.localToWorld(new THREE.Vector3(0, 0, object.height));
+ const sprite = label(object.tag, top.toArray(), true);
+ sprite.userData.nearSupport = true;
+ sprite.material.color.setHex(color);
+ overlays.add(sprite);
+}
+
 function drawTankTag(object, group) {
  if (!$('tank-tags').checked || object.tagPlacement === 'hidden') return;
  const {a: diameter, height} = object;
@@ -956,7 +964,9 @@ function drawPipingComponents(source, layout, parent) {
 }
 
 const referenceGroup = new THREE.Group();
-scene.add(referenceGroup);
+const referenceLabels = new THREE.Group();
+scene.add(referenceGroup, referenceLabels);
+$('reference-support-tags').onchange = () => workspace.draw();
 let referenceSource, referenceLayout;
 
 function refreshReference() {
@@ -966,6 +976,7 @@ function refreshReference() {
   referenceLayout = reference ? compute(reference, catalog) : null;
   referenceSource = reference;
   clear(referenceGroup);
+  clear(referenceLabels);
   if (renderer && referenceLayout) {
    drawPipingComponents(reference, referenceLayout, referenceGroup);
    for (const node of referenceLayout.nodes) {
@@ -975,7 +986,9 @@ function refreshReference() {
    }
    for (const object of reference.externalObjects || []) {
     drawExternalObject(referenceGroup, object, false);
-    referenceGroup.children.at(-1).userData.referenceTag = object.tag;
+    const group = referenceGroup.children.at(-1);
+    group.userData.referenceTag = object.tag;
+    if (object.kind === 'support') drawSupportTag(object, group, referenceLabels, 0xbce4f2);
    }
    for (const equipment of reference.equipments || []) {
     const group = loadAsset(equipment.asset);
@@ -987,6 +1000,7 @@ function refreshReference() {
    colorPipeGroup(referenceGroup, '#77949f');
   }
  }
+ $('reference-support-tags-control').hidden = !reference?.externalObjects?.some(object => object.kind === 'support');
  $('remove-reference').hidden = !reference;
  $('load-reference').textContent = reference ? 'Actualizar referencia desde JSON' : 'Cargar referencia de solo lectura (JSON)';
  $('reference-info').hidden = !reference;
@@ -1017,10 +1031,7 @@ function renderModel(){
   if (object.kind === 'tank') {
    drawTankTag(object, group);
   } else if ($('support-tags').checked) {
-   const top = group.localToWorld(new THREE.Vector3(0, 0, object.height));
-   const sprite = label(object.tag, top.toArray(), true);
-   sprite.userData.nearSupport = true;
-   drawingOverlays.add(sprite);
+   drawSupportTag(object, group, drawingOverlays);
   }
  }
  if ($('support-dimensions').checked) {
@@ -1064,7 +1075,12 @@ function highlight(){refreshWeldedLength();refreshElementColor();workspace.draw(
 function arrangeLabels(){
  camera.updateMatrixWorld();const size=renderer.getSize(new THREE.Vector2()),w=size.x,h=size.y,units=(camera.top-camera.bottom)/camera.zoom/h,font=capturing?22:11,occupied=[];
  const view = camera.getWorldDirection(new THREE.Vector3()).negate();
- const sprites = [...(labelsVisible ? labelsGroup.children : []), ...drawingOverlays.children].filter(item => item.isSprite);
+ referenceLabels.visible = !capturing && referenceGroup.visible && $('reference-support-tags').checked;
+ const sprites = [
+  ...(labelsVisible ? labelsGroup.children : []),
+  ...drawingOverlays.children,
+  ...(referenceLabels.visible ? referenceLabels.children : []),
+ ].filter(item => item.isSprite);
  sprites.sort((a,b) => Number(Boolean(b.userData.surfaceAnchor)) - Number(Boolean(a.userData.surfaceAnchor)));
  for (const sprite of sprites) {
   const data = sprite.userData;
