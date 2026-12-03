@@ -6,6 +6,7 @@ import json
 import re
 from datetime import datetime
 from io import BytesIO
+from pathlib import Path
 from zoneinfo import ZoneInfo
 from html import escape
 import pandas as pd
@@ -239,13 +240,30 @@ def mostrar_piping(validar_equipo=None):
     st.markdown(
         """<style>
         [data-testid="stSidebar"], [data-testid="stSidebarNav"], [data-testid="collapsedControl"] { display:none }
-        .jn-piping-header { border-bottom:1px solid #d5e0e5; margin-bottom:6px; padding-bottom:8px }
-        .jn-piping-header h1 { font-size:1.65rem; margin:0; padding:0 }
+        .hx-hero.jn-piping-hero img {
+          width: clamp(180px, 30%, 310px); height: auto; flex-shrink: 0; object-fit: contain;
+        }
+        @media (max-width: 620px) {
+          .hx-hero.jn-piping-hero { flex-direction: column; align-items: flex-start; gap: .8rem; }
+          .hx-hero.jn-piping-hero img { width: min(100%, 230px); align-self: center; }
+        }
         </style>""",
         unsafe_allow_html=True,
     )
     st.button('← Inicio de JNDigital',key='jn_piping_inicio',on_click=ir_inicio)
-    st.markdown('<header class="jn-piping-header"><h1>Piping e isométricos</h1></header>',unsafe_allow_html=True)
+    ilustracion = Path(__file__).resolve().parent / "assets" / "piping-encabezado.webp"
+    imagen = base64.b64encode(ilustracion.read_bytes()).decode("ascii")
+    st.html(f"""
+        <header class="hx-hero jn-piping-hero">
+            <div>
+                <div class="hx-eyebrow">Gestión de Inspección y Mantenimiento · Piping</div>
+                <h1>Piping e isométricos</h1>
+                <p>Diseña líneas en 3D y genera isométricos y listas de materiales.</p>
+            </div>
+            <img src="data:image/webp;base64,{imagen}"
+                 alt="Línea de piping con una válvula y un codo conectados a un intercambiador de calor">
+        </header>
+    """)
     from acceso_portal import puede_editar
     if not puede_editar():
         from piping_core import CATALOGO
