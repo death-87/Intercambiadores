@@ -1,0 +1,23 @@
+@media (prefers-reduced-motion: no-preference) {
+    [data-testid="stMain"] {
+        scroll-behavior: smooth;
+    }
+
+    @supports selector(details::details-content) and (interpolate-size: allow-keywords) {
+        [data-testid="stExpander"] details::details-content {
+            interpolate-size: allow-keywords;
+            block-size: 0;
+            opacity: 0;
+            overflow: clip;
+            transition:
+                block-size 280ms cubic-bezier(0.22, 0.61, 0.36, 1),
+                opacity 200ms ease-out,
+                content-visibility 280ms allow-discrete;
+        }
+
+        [data-testid="stExpander"] details[open]::details-content {
+            block-size: auto;
+            opacity: 1;
+        }
+    }
+}

@@ -39,6 +39,7 @@ def ir_inicio():
 
 def mostrar_inicio(validar_equipo=None):
     """Devuelve True si se mostró la portada; el módulo no debe cargar datos aún."""
+    st.html("<style>" + (ROOT / "assets" / "movimiento.css").read_text(encoding="utf-8") + "</style>")
     section = st.session_state.get("jn_section", st.query_params.get("solucion", "inicio"))
     if section == "piping":
         from piping import mostrar_piping

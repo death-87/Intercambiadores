@@ -1416,6 +1416,30 @@ def validar_imagen_firma(datos):
     return datos
 
 
+def controles_firma(prefijo, rol, habilitada, ancho_inicial, ancho_maximo):
+    archivo = st.file_uploader(
+        f"Firma del {rol}", type=["png", "jpg", "jpeg"], key=prefijo+"_firma_imagen",
+        disabled=not habilitada, help="Se recomienda un PNG con fondo transparente.",
+    )
+    imagen = None
+    if archivo is not None:
+        try:
+            imagen = validar_imagen_firma(archivo.getvalue())
+            st.image(imagen, width=140)
+        except ValueError as exc:
+            st.error(str(exc))
+    ancho_col, ajuste_col = st.columns(2, gap="small")
+    ancho = ancho_col.number_input(
+        "Ancho (mm)", min_value=20, max_value=ancho_maximo, value=ancho_inicial, step=1,
+        key=prefijo+"_firma_ancho", disabled=not habilitada or imagen is None,
+    )
+    ajuste = ajuste_col.number_input(
+        "Ajuste vertical (mm)", min_value=-15, max_value=15, value=0, step=1,
+        key=prefijo+"_firma_y", disabled=not habilitada or imagen is None,
+    )
+    return imagen, ancho, ajuste
+
+
 def campos_informe(prefijo):
     if "numeros_informe_guardados" not in st.session_state:
         try:
@@ -1457,28 +1481,14 @@ def campos_informe(prefijo):
         solicitante = solicitante_col.text_input("Solicitante", key=prefijo+"_solicitante", max_chars=120)
         firmas = st.checkbox("Incluir firmas en la portada", value=True, key=prefijo+"_firmas")
 
-        firma_imagen = None
-        with st.expander("Imagen y ajuste de firma"):
-            archivo_firma = st.file_uploader(
-                "Firma del inspector visual", type=["png", "jpg", "jpeg"],
-                key=prefijo+"_firma_imagen", disabled=not firmas,
-                help="Se recomienda un PNG con fondo transparente.",
-            )
-            if archivo_firma is not None:
-                try:
-                    firma_imagen = validar_imagen_firma(archivo_firma.getvalue())
-                    st.image(firma_imagen, width=140)
-                except ValueError as exc:
-                    st.error(str(exc))
-            ancho_col, ajuste_col = st.columns(2, gap="small")
-            firma_ancho = ancho_col.number_input(
-                "Ancho de la firma (mm)", min_value=20, max_value=85, value=60, step=1,
-                key=prefijo+"_firma_ancho", disabled=not firmas or firma_imagen is None,
-            )
-            firma_y = ajuste_col.number_input(
-                "Ajuste vertical (mm)", min_value=-15, max_value=15, value=0, step=1,
-                key=prefijo+"_firma_y", disabled=not firmas or firma_imagen is None,
-            )
+        with st.expander("Imágenes y ajuste de firmas"):
+            firma_inspector_col, firma_ingeniero_col = st.columns(2, gap="medium")
+            with firma_inspector_col:
+                firma_imagen, firma_ancho, firma_y = controles_firma(prefijo, "inspector visual", firmas, 60, 85)
+            with firma_ingeniero_col:
+                firma_ingeniero_imagen, firma_ingeniero_ancho, firma_ingeniero_y = controles_firma(
+                    prefijo+"_ingeniero", "ingeniero de operaciones", firmas, 45, 56,
+                )
 
         st.markdown("**Destino**")
         destino_col, original_col, copia1_col, copia2_col = st.columns([1.3, 1, 1, 1.1], gap="small")
@@ -1494,6 +1504,8 @@ def campos_informe(prefijo):
         )
     return {"numero":numero.strip(), "ot":ot.strip(), "revision":str(revision), "fecha_entrega":fecha_entrega.strftime("%d-%m-%Y"), "firmas":firmas, "solicitante":solicitante.strip(),
             "firma_imagen":firma_imagen, "firma_ancho":firma_ancho, "firma_y":firma_y,
+            "firma_ingeniero_imagen":firma_ingeniero_imagen, "firma_ingeniero_ancho":firma_ingeniero_ancho,
+            "firma_ingeniero_y":firma_ingeniero_y,
             "inspector":inspector.strip() or ("Juan Navarrete A." if firma_imagen else ""), "ingeniero":ingeniero.strip(), "destino":destino.strip(),
             "original":original.strip(), "copia1":copia1.strip(), "copia2":copia2.strip()}
 
@@ -1526,6 +1538,25 @@ def hoja_firmas_informe(documento, planta):
         ("GRID",(0,0),(-1,-1),.5,colors.HexColor("#CAD8BF")), ("VALIGN",(0,0),(-1,-1),"TOP"),
         ("TOPPADDING",(0,0),(-1,-1),4), ("BOTTOMPADDING",(0,0),(-1,-1),4)]))
     return [identificacion, Spacer(1,3*mm),p("DESTINO",titulo),Spacer(1,1*mm),distribucion,firmas]
+
+
+def dibujar_imagenes_firmas(canvas, documento, tabla, x, y):
+    centro_fila = y + tabla._rowHeights[-1] + tabla._rowHeights[-2]/2
+    ambas = documento.get("firma_imagen") and documento.get("firma_ingeniero_imagen")
+    for columna, prefijo, ancho_default in [(0, "firma", 60), (1, "firma_ingeniero", 45)]:
+        datos = documento.get(prefijo+"_imagen")
+        if not datos:
+            continue
+        imagen = ImageReader(BytesIO(datos))
+        ancho_px, alto_px = imagen.getSize()
+        ancho_mm = float(documento.get(prefijo+"_ancho", ancho_default))
+        if ambas:
+            ancho_mm = min(ancho_mm, 56)
+        factor = min(ancho_mm*mm/ancho_px, 26*mm/alto_px)
+        ancho, alto = ancho_px*factor, alto_px*factor
+        centro_x = x + (columna + 0.5)*60*mm
+        centro_y = centro_fila + float(documento.get(prefijo+"_y", 0))*mm
+        canvas.drawImage(imagen, centro_x-ancho/2, centro_y-alto/2, width=ancho, height=alto, mask="auto")
 
 
 def preliminares_planta(equipos, planta, inicios, documento=None):
@@ -1565,15 +1596,7 @@ def preliminares_planta(equipos, planta, inicios, documento=None):
                 firmas = bloque_documento[-1]
                 firmas.wrap(180*mm,100*mm)
                 firmas.drawOn(canvas,15*mm,42*mm)
-                if documento.get("firma_imagen"):
-                    imagen_firma = ImageReader(BytesIO(documento["firma_imagen"]))
-                    ancho_px, alto_px = imagen_firma.getSize()
-                    factor = min(float(documento.get("firma_ancho",60))*mm/ancho_px, 26*mm/alto_px)
-                    ancho_firma, alto_firma = ancho_px*factor, alto_px*factor
-                    centro_y = 42*mm + firmas._rowHeights[-1] + firmas._rowHeights[-2]/2
-                    centro_y += float(documento.get("firma_y",0))*mm
-                    canvas.drawImage(imagen_firma,45*mm-ancho_firma/2,centro_y-alto_firma/2,
-                                     width=ancho_firma,height=alto_firma,mask="auto")
+                dibujar_imagenes_firmas(canvas, documento, firmas, 15*mm, 42*mm)
 
             canvas.setFillColor(verde)
             canvas.rect(110*mm, 19*mm, 85*mm, 15*mm, fill=1, stroke=0)
