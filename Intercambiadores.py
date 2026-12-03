@@ -1427,47 +1427,71 @@ def campos_informe(prefijo):
         clave = prefijo+"_"+campo
         if clave not in st.session_state:
             st.session_state[clave] = st.session_state["numeros_informe_guardados"].get(campo, "")
-    with st.container(border=True):
+    editable = puede_editar()
+    with st.container(border=True, gap="small"):
         st.markdown("**Identificación del informe y firmas**")
-        st.caption("Completa estos datos antes de pulsar Preparar informe de la planta.")
-        numero = st.text_input("Número de informe", key=prefijo+"_numero", max_chars=80,
-                               placeholder="Ingresa el número asignado al informe", disabled=not puede_editar(), on_change=persistir_numeros_informe, args=(prefijo,))
-        ot = st.text_input("N° de OT (Orden de Trabajo)", key=prefijo+"_ot", max_chars=80,
-                           disabled=not puede_editar(), on_change=persistir_numeros_informe, args=(prefijo,))
-        st.caption("OT y número de informe se guardan automáticamente al terminar de editar cada campo.")
-        if puede_editar() and st.session_state.get("numeros_informe_error"):
+        numero_col, ot_col, revision_col, fecha_col = st.columns([1.4, 1.2, 0.8, 1.1], gap="small")
+        numero = numero_col.text_input(
+            "Número de informe", key=prefijo+"_numero", max_chars=80, disabled=not editable,
+            on_change=persistir_numeros_informe, args=(prefijo,),
+            help="Se guarda automáticamente al editar este campo.",
+        )
+        ot = ot_col.text_input(
+            "Orden de trabajo (OT)", key=prefijo+"_ot", max_chars=80, disabled=not editable,
+            on_change=persistir_numeros_informe, args=(prefijo,),
+            help="Se guarda automáticamente al editar este campo.",
+        )
+        revision = revision_col.number_input("Revisión", min_value=0, value=0, step=1, key=prefijo+"_revision")
+        fecha_entrega = fecha_col.date_input(
+            "Fecha de entrega", value=datetime.now(ZoneInfo("America/Santiago")).date(),
+            format="DD-MM-YYYY", key=prefijo+"_fecha_entrega",
+        )
+        if editable and st.session_state.get("numeros_informe_error"):
             st.warning("No se pudo recuperar o confirmar el guardado de los números: " + st.session_state["numeros_informe_error"])
             st.button("Reintentar guardar OT e informe", key=prefijo+"_reintentar",
                       on_click=persistir_numeros_informe, args=(prefijo,))
-        revision = st.number_input("Revisión del informe", min_value=0, value=0, step=1, key=prefijo+"_revision")
-        fecha_entrega = st.date_input("Fecha de entrega del informe",
-            value=datetime.now(ZoneInfo("America/Santiago")).date(), format="DD-MM-YYYY",
-            key=prefijo+"_fecha_entrega")
-        firmas = st.checkbox("Incluir firmas en la portada", value=True, key=prefijo+"_firmas")
-        inspector = st.text_input("Inspector visual", key=prefijo+"_inspector", max_chars=120)
-        firma_imagen = None
-        archivo_firma = st.file_uploader("Firma de Juan Navarrete / inspector visual", type=["png", "jpg", "jpeg"],
-                                         key=prefijo+"_firma_imagen", disabled=not firmas)
-        st.caption("La firma se coloca en la portada del informe general, en el espacio del inspector visual. Se recomienda PNG con fondo transparente.")
-        if archivo_firma is not None:
-            try:
-                firma_imagen = validar_imagen_firma(archivo_firma.getvalue())
-                st.image(firma_imagen, width=220)
-            except ValueError as exc:
-                st.error(str(exc))
-        firma_ancho = st.number_input("Ancho de la firma (mm)", min_value=20, max_value=85, value=60, step=1,
-                                      key=prefijo+"_firma_ancho", disabled=not firmas or firma_imagen is None)
-        firma_y = st.number_input("Ajuste vertical de la firma (mm)", min_value=-15, max_value=15, value=0, step=1,
-                                  key=prefijo+"_firma_y", disabled=not firmas or firma_imagen is None)
 
-        ingeniero = st.text_input("Ingeniero de operaciones", key=prefijo+"_ingeniero", max_chars=120)
-        solicitante = st.text_input("Solicitante", key=prefijo+"_solicitante", max_chars=120)
-        with st.container(border=True):
-            st.markdown("**Destino**")
-            destino = st.text_input("Destinatario / Área", key=prefijo+"_destino", max_chars=250)
-            original = st.text_input("Original", value="Enap S.A. - DCEET", key=prefijo+"_original", max_chars=200)
-            copia1 = st.text_input("Copia 1", value="Enap S.A. - DCEET", key=prefijo+"_copia1", max_chars=200)
-            copia2 = st.text_input("Copia 2", value="Ingemars Ingeniería LTDA.", key=prefijo+"_copia2", max_chars=200)
+        inspector_col, ingeniero_col, solicitante_col = st.columns(3, gap="small")
+        inspector = inspector_col.text_input("Inspector visual", key=prefijo+"_inspector", max_chars=120)
+        ingeniero = ingeniero_col.text_input("Ingeniero de operaciones", key=prefijo+"_ingeniero", max_chars=120)
+        solicitante = solicitante_col.text_input("Solicitante", key=prefijo+"_solicitante", max_chars=120)
+        firmas = st.checkbox("Incluir firmas en la portada", value=True, key=prefijo+"_firmas")
+
+        firma_imagen = None
+        with st.expander("Imagen y ajuste de firma"):
+            archivo_firma = st.file_uploader(
+                "Firma del inspector visual", type=["png", "jpg", "jpeg"],
+                key=prefijo+"_firma_imagen", disabled=not firmas,
+                help="Se recomienda un PNG con fondo transparente.",
+            )
+            if archivo_firma is not None:
+                try:
+                    firma_imagen = validar_imagen_firma(archivo_firma.getvalue())
+                    st.image(firma_imagen, width=140)
+                except ValueError as exc:
+                    st.error(str(exc))
+            ancho_col, ajuste_col = st.columns(2, gap="small")
+            firma_ancho = ancho_col.number_input(
+                "Ancho de la firma (mm)", min_value=20, max_value=85, value=60, step=1,
+                key=prefijo+"_firma_ancho", disabled=not firmas or firma_imagen is None,
+            )
+            firma_y = ajuste_col.number_input(
+                "Ajuste vertical (mm)", min_value=-15, max_value=15, value=0, step=1,
+                key=prefijo+"_firma_y", disabled=not firmas or firma_imagen is None,
+            )
+
+        st.markdown("**Destino**")
+        destino_col, original_col, copia1_col, copia2_col = st.columns([1.3, 1, 1, 1.1], gap="small")
+        destino = destino_col.text_input("Destinatario / Área", key=prefijo+"_destino", max_chars=250)
+        original = original_col.text_input(
+            "Original", value="Enap S.A. - DCEET", key=prefijo+"_original", max_chars=200,
+        )
+        copia1 = copia1_col.text_input(
+            "Copia 1", value="Enap S.A. - DCEET", key=prefijo+"_copia1", max_chars=200,
+        )
+        copia2 = copia2_col.text_input(
+            "Copia 2", value="Ingemars Ingeniería LTDA.", key=prefijo+"_copia2", max_chars=200,
+        )
     return {"numero":numero.strip(), "ot":ot.strip(), "revision":str(revision), "fecha_entrega":fecha_entrega.strftime("%d-%m-%Y"), "firmas":firmas, "solicitante":solicitante.strip(),
             "firma_imagen":firma_imagen, "firma_ancho":firma_ancho, "firma_y":firma_y,
             "inspector":inspector.strip() or ("Juan Navarrete A." if firma_imagen else ""), "ingeniero":ingeniero.strip(), "destino":destino.strip(),
