@@ -18,6 +18,7 @@ import pandas as pd
 import plotly.express as px
 import requests
 import streamlit as st
+from acceso_portal import puede_editar, token_diseno
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER, TA_LEFT
 from reportlab.lib.pagesizes import A4
@@ -1375,11 +1376,15 @@ def leer_numeros_informe():
 
 
 def guardar_numeros_informe(valores):
+    token = token_diseno()
     contenido = {"model":"A", "nameplate":TAG_CONFIG_INFORMES, "nozzles":[],
                  "reportSettings":{campo:str(valores.get(campo, "")).strip() for campo in ("numero", "ot")}}
     respuesta = requests.post(WEBAPP_INFORMES_URL,
-        json={"tag":TAG_CONFIG_INFORMES, "datos":json.dumps(contenido, ensure_ascii=False)}, timeout=30)
+        json={"tag":TAG_CONFIG_INFORMES, "datos":json.dumps(contenido, ensure_ascii=False), "token":token}, timeout=30)
     respuesta.raise_for_status()
+    confirmacion = respuesta.json()
+    if confirmacion.get("ok") is not True:
+        raise ValueError(confirmacion.get("error", "El servicio rechazó el guardado."))
     for _ in range(3):
         if leer_numeros_informe() == contenido["reportSettings"]:
             return contenido["reportSettings"]
@@ -1426,11 +1431,11 @@ def campos_informe(prefijo):
         st.markdown("**Identificación del informe y firmas**")
         st.caption("Completa estos datos antes de pulsar Preparar informe de la planta.")
         numero = st.text_input("Número de informe", key=prefijo+"_numero", max_chars=80,
-                               placeholder="Ingresa el número asignado al informe", on_change=persistir_numeros_informe, args=(prefijo,))
+                               placeholder="Ingresa el número asignado al informe", disabled=not puede_editar(), on_change=persistir_numeros_informe, args=(prefijo,))
         ot = st.text_input("N° de OT (Orden de Trabajo)", key=prefijo+"_ot", max_chars=80,
-                           on_change=persistir_numeros_informe, args=(prefijo,))
+                           disabled=not puede_editar(), on_change=persistir_numeros_informe, args=(prefijo,))
         st.caption("OT y número de informe se guardan automáticamente al terminar de editar cada campo.")
-        if st.session_state.get("numeros_informe_error"):
+        if puede_editar() and st.session_state.get("numeros_informe_error"):
             st.warning("No se pudo recuperar o confirmar el guardado de los números: " + st.session_state["numeros_informe_error"])
             st.button("Reintentar guardar OT e informe", key=prefijo+"_reintentar",
                       on_click=persistir_numeros_informe, args=(prefijo,))
@@ -2129,7 +2134,7 @@ def main():
                     st.caption("El cruce usa primero TAG CPLG y luego origen/lado. Las coincidencias ambiguas y los campos vacíos requieren revisión; no se emparejan por orden. Se comparan las conexiones roscadas, no todas las boquillas bridadas o SW.")
             abrir, copiar = st.columns(2)
             with abrir:
-                if st.button("Abrir editor 3D", type="primary", disabled=not informado(tag),
+                if st.button("Abrir editor 3D", type="primary", disabled=not puede_editar() or not informado(tag),
                              use_container_width=True):
                     ir_editor(tag)
             with copiar:

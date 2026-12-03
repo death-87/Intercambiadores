@@ -17,6 +17,10 @@ function doPost(e) {
   let locked = false;
   try {
     const request = JSON.parse(e.postData.contents);
+    const token = PropertiesService.getScriptProperties().getProperty('JNDIGITAL_DESIGN_WRITE_TOKEN');
+    if (!token || typeof request.token !== 'string' || request.token !== token) {
+      return designResponse({ok: false, error: 'Acceso no autorizado.'});
+    }
     const tag = String(request.tag == null ? '' : request.tag).trim();
     const original = String(request.original_tag == null ? '' : request.original_tag).trim();
     const raw = typeof request.datos === 'string' ? request.datos : JSON.stringify(request.datos);

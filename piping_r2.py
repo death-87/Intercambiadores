@@ -153,26 +153,17 @@ def mostrar_cuenta():
         with respaldo:
             importar_respaldo()
         with guardados:
-            mostrar_proyectos(config, ready, logged_in, owner)
+            mostrar_proyectos(config, owner)
     return (config, True) if owner else ({}, False)
 
 
-def mostrar_proyectos(config, ready, logged_in, owner):
+def mostrar_proyectos(config, owner):
     if not owner:
         st.session_state.pop("jn_r2_target", None)
-        st.caption("Modo invitado · Guarda o abre tus diseños mediante un respaldo JSON.")
-        if ready and not logged_in and st.button("Entrar como propietario"):
-            st.login()
-        if logged_in:
-            st.caption("Esta cuenta no tiene acceso al guardado privado.")
-            if st.button("Cerrar sesión"):
-                st.logout()
+        st.caption("El almacenamiento privado de Piping requiere la configuración de R2 y la cuenta autorizada.")
         st.session_state.pop("jn_r2_delete_pending", None)
         return
 
-    if st.button("Cerrar sesión de propietario"):
-        st.session_state.clear()
-        st.logout()
     if st.button("Actualizar lista de diseños"):
         st.session_state.pop("jn_r2_project_entries", None)
         st.session_state.pop("jn_r2_delete_pending", None)

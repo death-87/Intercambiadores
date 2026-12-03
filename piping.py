@@ -246,6 +246,14 @@ def mostrar_piping(validar_equipo=None):
     )
     st.button('← Inicio de JNDigital',key='jn_piping_inicio',on_click=ir_inicio)
     st.markdown('<header class="jn-piping-header"><h1>Piping e isométricos</h1></header>',unsafe_allow_html=True)
+    from acceso_portal import puede_editar
+    if not puede_editar():
+        from piping_core import CATALOGO
+        st.caption("Catálogo de cañerías · Solo consulta")
+        st.table([{"Medida nominal": item["label"], "Diámetro exterior (mm)": item["odMM"]}
+                  for item in CATALOGO["items"]])
+        st.info("Inicia sesión desde la portada para trabajar con diseños de piping.")
+        return
     if st.session_state.pop('jn_piping_go_assembly',False):st.session_state['jn_piping_mode']='Ensamblaje de piping'
     if st.session_state.pop('jn_piping_go_equipment',False):st.session_state['jn_piping_mode']='Herramientas de equipo'
     mode=st.radio('Área de trabajo',['Ensamblaje de piping','Herramientas de equipo'],horizontal=True,key='jn_piping_mode')

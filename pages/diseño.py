@@ -10,8 +10,13 @@ import unicodedata
 import requests
 import pandas as pd
 import streamlit as st
+from acceso_portal import puede_editar, token_diseno
 
 st.set_page_config(page_title="Jndigital · Editor 3D de Equipos", layout="wide")
+if not puede_editar():
+    st.info("El editor requiere la cuenta autorizada de JNDigital.")
+    st.page_link("Intercambiadores.py", label="Volver a JNDigital")
+    st.stop()
 WEBAPP_URL = 'https://script.google.com/macros/s/AKfycbxPmdGXS7i61XrwRDWc9rRJAceBByb4AmXt1Fzyrbuf2sEvvWMTuOw1iltTdXJ2mfhdSQ/exec'
 SHEET_ID = '1lhpb211bqPyDAxxnBFgKaN7nY-WImR961xJ3mrIGYZ4'
 HOJA_3D = 'Diseño3D'
@@ -122,7 +127,7 @@ def tag_origen_guardado(selected, db):
 
 
 def guardar_db(tag, data, original_tag=None):
-    payload = {"tag":tag, "datos":json.dumps(data, ensure_ascii=False)}
+    payload = {"tag":tag, "datos":json.dumps(data, ensure_ascii=False), "token":token_diseno()}
     renombrar = original_tag and normalizar_tag(original_tag) != normalizar_tag(tag)
     if renombrar:
         payload["original_tag"] = original_tag

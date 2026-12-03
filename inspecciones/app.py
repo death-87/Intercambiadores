@@ -656,7 +656,7 @@ if not st.session_state.autenticado:
     st.stop()
 else:
     st.sidebar.success(f"👤 Conectado:\n**{st.session_state.nombre_usuario}**")
-    if st.sidebar.button("🚪 Cerrar Sesión"):
+    if __name__ != '__inspecciones_herramienta__' and st.sidebar.button("🚪 Cerrar Sesión"):
         st.session_state.autenticado = False
         st.session_state.usuario_actual = None
         st.session_state.rol_actual = "invitado"

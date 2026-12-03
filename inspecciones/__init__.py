@@ -3,6 +3,7 @@ from pathlib import Path
 import runpy
 import streamlit as st
 from portal import ir_inicio
+from acceso_portal import puede_editar
 from inspecciones.configuracion import google_configurado
 
 ROOT = Path(__file__).resolve().parent
@@ -21,29 +22,16 @@ def mostrar_informes():
     st.markdown('''<header class="jn-report-header"><div class="jn-report-brand"><b>jn<span>.</span></b><div><strong>Jndigital</strong><small>GESTIÓN DE INSPECCIÓN Y MANTENIMIENTO</small></div></div><div class="jn-report-category">SOLUCIONES / INFORMES DE INSPECCIÓN</div></header>''', unsafe_allow_html=True)
     herramienta = st.selectbox("Herramienta de inspección", list(HERRAMIENTAS), key="jn_inspecciones_herramienta")
     from inspecciones.acceso import USUARIOS_SISTEMA
-    autenticado = st.session_state.get('autenticado') and st.session_state.get('usuario_actual') in USUARIOS_SISTEMA
-    if not autenticado:
-        st.markdown('<style>[data-testid="stSidebar"],[data-testid="stHeader"],[data-testid="collapsedControl"]{display:none}</style>', unsafe_allow_html=True)
-        st.markdown('''<div class="jn-access-intro"><h2>Tu espacio de inspección.</h2><p>Inicia sesión con tu cuenta habitual de inspector. Los permisos se mantienen para consultar y registrar información.</p></div>''', unsafe_allow_html=True)
-        from inspecciones.acceso import validar_usuario
-        with st.form('jn_inspecciones_login'):
-            usuario = st.text_input('Usuario', key='jn_inspecciones_login_usuario').strip().lower()
-            password = st.text_input('Contraseña', type='password', key='jn_inspecciones_login_password')
-            ingresar = st.form_submit_button('Ingresar a Informes de Inspección', type='primary')
-        if ingresar:
-            if validar_usuario(usuario, password):
-                datos = USUARIOS_SISTEMA[usuario]
-                st.session_state.update(autenticado=True, usuario_actual=usuario, rol_actual=datos['rol'], nombre_usuario=datos['nombre'])
-                st.rerun()
-            else:
-                st.error('Usuario o contraseña incorrectos.')
+    if not puede_editar():
+        for clave in ("autenticado", "usuario_actual", "rol_actual", "nombre_usuario"):
+            st.session_state.pop(clave, None)
+        st.info("Consulta las herramientas de inspección disponibles. Los informes y antecedentes guardados requieren la cuenta autorizada de JNDigital.")
         return
-    st.sidebar.markdown('**Jndigital · Inspección**')
-    st.sidebar.caption('Sesión: ' + str(st.session_state.get('nombre_usuario', 'Inspector')))
-    if herramienta != "Panel de actividades de inspectores" and st.sidebar.button('Cerrar sesión', key='jn_inspecciones_logout'):
-        for key in ('autenticado','usuario_actual','rol_actual','nombre_usuario'):
-            st.session_state.pop(key, None)
-        st.rerun()
+    usuario = "jnavarrete"
+    datos = USUARIOS_SISTEMA[usuario]
+    st.session_state.update(autenticado=True, usuario_actual=usuario,
+                            rol_actual=datos["rol"], nombre_usuario=datos["nombre"])
+    st.sidebar.markdown("**Jndigital · Inspección**")
     if not google_configurado():
         st.info('Puedes preparar y descargar informes con datos manuales. Para consultar equipos, informes guardados o fotografías de Drive, falta conectar Google en Render.')
         with st.expander('Conectar los datos actuales de Informes de Inspección'):

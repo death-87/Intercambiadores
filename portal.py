@@ -2,6 +2,7 @@
 from html import escape
 from pathlib import Path
 import streamlit as st
+from acceso_portal import mostrar_acceso
 
 ROOT = Path(__file__).resolve().parent
 SOLUCIONES = (
@@ -65,7 +66,7 @@ def mostrar_inicio(validar_equipo=None):
         with links:
             st.markdown('<nav class="jn-nav" aria-label="Secciones de inicio"><a href="#soluciones">Soluciones</a><a href="#enfoque">Servicios</a></nav>', unsafe_allow_html=True)
         with access:
-            st.markdown('<a class="jn-access-link" href="#soluciones">Acceder a herramientas ↗</a>', unsafe_allow_html=True)
+            mostrar_acceso()
 
     with st.container(key="jn_hero"):
         left, right = st.columns([1.18, 1], gap="large", vertical_alignment="center")
