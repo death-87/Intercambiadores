@@ -2012,19 +2012,15 @@ def main():
     if not col_equipo:
         st.error("No se encontró una columna EQUIPO o TAG. Revisa los encabezados de Hoja 1.")
         st.stop()
-    operacionales, avisos_operacionales = {}, []
+    operacionales = {}
     error_operacionales = None
     try:
         filas_operacionales, columna_denominacion = cargar_operacionales()
-        operacionales, avisos_operacionales = vincular_operacionales(
+        operacionales, _ = vincular_operacionales(
             filas_operacionales, df[col_equipo], columna_denominacion)
     except Exception as exc:
         error_operacionales = str(exc)
         st.warning(f"No se pudo leer {HOJA_OPERACION}: {exc}")
-    if avisos_operacionales:
-        with st.expander(f"Revisar {len(avisos_operacionales)} coincidencias de datos operacionales"):
-            for aviso in avisos_operacionales:
-                st.write(aviso)
 
     if col_status:
         df[col_status] = df[col_status].map(lambda v: "SIN INFORMACIÓN" if not informado(v) else v.upper())
