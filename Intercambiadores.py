@@ -76,7 +76,11 @@ def aplicar_diseno():
     .hx-hero h1 { font-size: clamp(1.7rem, 3vw, 2.5rem); color: #f5f8fc;
       line-height: 1.15; margin: 0 0 .75rem; padding: 0; font-weight: 650; }
     .hx-hero p { color: #b4c4d4; font-size: .92rem; margin: 0; max-width: 620px; line-height: 1.6; }
-    .hx-hero svg { width: 220px; flex-shrink: 0; opacity: .85; }
+    .hx-hero img { width: clamp(180px, 30%, 310px); height: auto; flex-shrink: 0; object-fit: contain; }
+    @media (max-width: 620px) {
+      .hx-hero { flex-direction: column; align-items: flex-start; gap: .8rem; }
+      .hx-hero img { width: min(100%, 230px); align-self: center; }
+    }
     .hx-kpis { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 1rem; margin: .3rem 0 1.6rem; }
     .hx-kpi { padding: 1.15rem 1.25rem; border: 1px solid rgba(128,145,165,.24);
       border-radius: 12px; background: var(--secondary-background-color,rgba(128,145,165,.05)); }
@@ -97,7 +101,7 @@ def aplicar_diseno():
       text-align: center; margin: 1rem 0; }
     .hx-empty strong { display: block; margin-bottom: .35rem; }
     .hx-empty span { font-size: .85rem; opacity: .7; }
-    @media(max-width: 850px) { .hx-hero svg { display: none; } .hx-kpis { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+    @media(max-width: 850px) { .hx-kpis { grid-template-columns: repeat(2,minmax(0,1fr)); } }
     @media(max-width: 480px) { .hx-hero { padding: 1.5rem; } .hx-kpis { gap: .6rem; }
       .hx-kpi { padding: .9rem; } .hx-kpi-value { font-size: 1.65rem; } .hx-section { flex-wrap: wrap; } }
     </style>
@@ -1954,17 +1958,20 @@ def main():
     st.sidebar.markdown('<div class="hx-brand"><div class="hx-brand-mark">JN</div>'
                         '<div><strong>Jndigital</strong><small>INSPECCIÓN Y MANTENIMIENTO</small></div></div>',
                         unsafe_allow_html=True)
-    st.markdown('''<div class="hx-hero"><div><div class="hx-eyebrow">Gestión de Inspección y Mantenimiento · Intercambiadores</div>
-    <h1>Jndigital</h1>
-    <p>Intercambiadores de calor: consulta el estado de los equipos, revisa sus conexiones y accede a la documentación técnica y al modelo 3D.</p></div>
-    <svg viewBox="0 0 240 140" fill="none" aria-hidden="true">
-      <g stroke="#88b2c8" stroke-width="1.5"><rect x="46" y="45" width="141" height="54" rx="4"/>
-      <path d="M46 51H30V93H46M187 48H203Q230 72 203 96H187M60 45V99M174 45V99M70 60H164M70 70H164M70 80H164"/>
-      <path d="M76 45V25H94V45M141 99V118H159V99M64 99L58 114H85L80 99M164 99L170 114H143"/>
-      <path d="M28 41V103M41 41V103M191 41V103" stroke="#40c7b0" stroke-width="3"/>
-      <path d="M71 25H99M136 118H164" stroke="#40c7b0" stroke-width="3"/>
-      <path d="M15 127H226M16 128V133M225 128V133" stroke-dasharray="3 4" opacity=".45"/></g>
-    </svg></div>''', unsafe_allow_html=True)
+    ilustracion = ROOT / "assets" / "intercambiadores-encabezado.webp"
+    imagen = base64.b64encode(ilustracion.read_bytes()).decode("ascii")
+    st.html(f"""
+        <header class="hx-hero">
+            <div>
+                <div class="hx-eyebrow">Gestión de Inspección y Mantenimiento · Intercambiadores</div>
+                <h1>Jndigital</h1>
+                <p>Intercambiadores de calor: consulta el estado de los equipos,
+                   revisa sus conexiones y accede a la documentación técnica y al modelo 3D.</p>
+            </div>
+            <img src="data:image/webp;base64,{imagen}"
+                 alt="Intercambiador de calor con tapa de canal, bonete, venteo y drenaje">
+        </header>
+    """)
     sharepoint_url = configurar_sharepoint()
     st.sidebar.subheader("Filtrar equipos")
     # El editor incrementa esta revisión solo después de verificar una escritura.
