@@ -1452,36 +1452,38 @@ def campos_informe(prefijo):
         if clave not in st.session_state:
             st.session_state[clave] = st.session_state["numeros_informe_guardados"].get(campo, "")
     editable = puede_editar()
-    with st.container(border=True, gap="small"):
-        st.markdown("**Identificación del informe y firmas**")
-        numero_col, ot_col, revision_col, fecha_col = st.columns([1.4, 1.2, 0.8, 1.1], gap="small")
-        numero = numero_col.text_input(
-            "Número de informe", key=prefijo+"_numero", max_chars=80, disabled=not editable,
-            on_change=persistir_numeros_informe, args=(prefijo,),
-            help="Se guarda automáticamente al editar este campo.",
-        )
-        ot = ot_col.text_input(
-            "Orden de trabajo (OT)", key=prefijo+"_ot", max_chars=80, disabled=not editable,
-            on_change=persistir_numeros_informe, args=(prefijo,),
-            help="Se guarda automáticamente al editar este campo.",
-        )
-        revision = revision_col.number_input("Revisión", min_value=0, value=0, step=1, key=prefijo+"_revision")
-        fecha_entrega = fecha_col.date_input(
-            "Fecha de entrega", value=datetime.now(ZoneInfo("America/Santiago")).date(),
-            format="DD-MM-YYYY", key=prefijo+"_fecha_entrega",
-        )
+    with st.container(gap="xsmall"):
+        st.markdown("**Identificación del informe**")
+        with st.container(horizontal=True, gap="small"):
+            numero = st.text_input(
+                "N.º de informe", key=prefijo+"_numero", max_chars=80, disabled=not editable, width=128,
+                on_change=persistir_numeros_informe, args=(prefijo,),
+                help="Se guarda automáticamente al editar este campo.",
+            )
+            ot = st.text_input(
+                "OT", key=prefijo+"_ot", max_chars=80, disabled=not editable, width=112,
+                on_change=persistir_numeros_informe, args=(prefijo,),
+                help="Orden de trabajo. Se guarda automáticamente al editar este campo.",
+            )
+            revision = st.number_input(
+                "Revisión", min_value=0, value=0, step=1, key=prefijo+"_revision", width=104,
+            )
+            fecha_entrega = st.date_input(
+                "Fecha de entrega", value=datetime.now(ZoneInfo("America/Santiago")).date(),
+                format="DD-MM-YYYY", key=prefijo+"_fecha_entrega", width=146,
+            )
         if editable and st.session_state.get("numeros_informe_error"):
             st.warning("No se pudo recuperar o confirmar el guardado de los números: " + st.session_state["numeros_informe_error"])
             st.button("Reintentar guardar OT e informe", key=prefijo+"_reintentar",
                       on_click=persistir_numeros_informe, args=(prefijo,))
 
-        inspector_col, ingeniero_col, solicitante_col = st.columns(3, gap="small")
-        inspector = inspector_col.text_input("Inspector visual", key=prefijo+"_inspector", max_chars=120)
-        ingeniero = ingeniero_col.text_input("Ingeniero de operaciones", key=prefijo+"_ingeniero", max_chars=120)
-        solicitante = solicitante_col.text_input("Solicitante", key=prefijo+"_solicitante", max_chars=120)
-        firmas = st.checkbox("Incluir firmas en la portada", value=True, key=prefijo+"_firmas")
+        with st.container(horizontal=True, gap="small"):
+            inspector = st.text_input("Inspector visual", key=prefijo+"_inspector", max_chars=120, width=220)
+            ingeniero = st.text_input("Ingeniero de operaciones", key=prefijo+"_ingeniero", max_chars=120, width=220)
+            solicitante = st.text_input("Solicitante", key=prefijo+"_solicitante", max_chars=120, width=220)
 
-        with st.expander("Imágenes y ajuste de firmas"):
+        with st.expander("Firmas de portada"):
+            firmas = st.checkbox("Incluir firmas en la portada", value=True, key=prefijo+"_firmas")
             firma_inspector_col, firma_ingeniero_col = st.columns(2, gap="medium")
             with firma_inspector_col:
                 firma_imagen, firma_ancho, firma_y = controles_firma(prefijo, "inspector visual", firmas, 60, 85)
@@ -1491,17 +1493,17 @@ def campos_informe(prefijo):
                 )
 
         st.markdown("**Destino**")
-        destino_col, original_col, copia1_col, copia2_col = st.columns([1.3, 1, 1, 1.1], gap="small")
-        destino = destino_col.text_input("Destinatario / Área", key=prefijo+"_destino", max_chars=250)
-        original = original_col.text_input(
-            "Original", value="Enap S.A. - DCEET", key=prefijo+"_original", max_chars=200,
-        )
-        copia1 = copia1_col.text_input(
-            "Copia 1", value="Enap S.A. - DCEET", key=prefijo+"_copia1", max_chars=200,
-        )
-        copia2 = copia2_col.text_input(
-            "Copia 2", value="Ingemars Ingeniería LTDA.", key=prefijo+"_copia2", max_chars=200,
-        )
+        with st.container(horizontal=True, gap="small"):
+            destino = st.text_input("Destinatario / Área", key=prefijo+"_destino", max_chars=250, width=236)
+            original = st.text_input(
+                "Original", value="Enap S.A. - DCEET", key=prefijo+"_original", max_chars=200, width=180,
+            )
+            copia1 = st.text_input(
+                "Copia 1", value="Enap S.A. - DCEET", key=prefijo+"_copia1", max_chars=200, width=180,
+            )
+            copia2 = st.text_input(
+                "Copia 2", value="Ingemars Ingeniería LTDA.", key=prefijo+"_copia2", max_chars=200, width=206,
+            )
     return {"numero":numero.strip(), "ot":ot.strip(), "revision":str(revision), "fecha_entrega":fecha_entrega.strftime("%d-%m-%Y"), "firmas":firmas, "solicitante":solicitante.strip(),
             "firma_imagen":firma_imagen, "firma_ancho":firma_ancho, "firma_y":firma_y,
             "firma_ingeniero_imagen":firma_ingeniero_imagen, "firma_ingeniero_ancho":firma_ingeniero_ancho,
@@ -1654,7 +1656,7 @@ def preliminares_planta(equipos, planta, inicios, documento=None):
     return salida.getvalue()
 
 
-def generar_pdf_planta(equipos, imagenes, planta=None, agrupar_sin_roscas=False, documento=None):
+def generar_pdf_planta(equipos, imagenes, planta=None, agrupar_sin_roscas=False, documento=None, avance=None):
     from pypdf import PdfReader, PdfWriter
     from reportlab.pdfgen import canvas as pdfcanvas
     if planta is None:
@@ -1674,6 +1676,8 @@ def generar_pdf_planta(equipos, imagenes, planta=None, agrupar_sin_roscas=False,
                           informe_planta=True, documento=documento, todas_vistas_45=equipo.get("vistas_45",False),
                           solo_vistas_45=equipo.get("solo_45",False), lados_45=equipo.get("lados_45","ambas"))
         bloques.append((PdfReader(BytesIO(pdf)), {indice:0}))
+        if avance is not None:
+            avance(indice + 1, equipo["tag"])
     paginas_previas = 2
     for intento in range(5):
         inicios, cursor = [None]*len(equipos), paginas_previas + 1
@@ -1704,8 +1708,8 @@ def generar_pdf_planta(equipos, imagenes, planta=None, agrupar_sin_roscas=False,
             canvas.setFillColor(colors.HexColor("#626E5A"))
             canvas.drawRightString(195*mm,10.5*mm,f"Página {len(writer.pages)+1}")
             canvas.save()
-            pagina.merge_page(PdfReader(BytesIO(sello.getvalue())).pages[0])
-            writer.add_page(pagina)
+            pagina_destino = writer.add_page(pagina)
+            pagina_destino.merge_page(PdfReader(BytesIO(sello.getvalue())).pages[0])
         for indice, pagina in destinos.items():
             writer.add_outline_item(equipos[indice]["tag"], inicio + pagina)
     if (documento or {}).get("numero"):
@@ -1717,11 +1721,11 @@ def generar_pdf_planta(equipos, imagenes, planta=None, agrupar_sin_roscas=False,
     return salida.getvalue()
 
 
-def generar_zip_fichas(equipos, imagenes, documento=None):
+def generar_zip_fichas(equipos, imagenes, documento=None, avance=None):
     salida = BytesIO()
     usados = set()
     with zipfile.ZipFile(salida, "w", compression=zipfile.ZIP_DEFLATED) as archivo:
-        for equipo in equipos:
+        for posicion, equipo in enumerate(equipos, start=1):
             clave = equipo["captura_key"]
             pdf = generar_pdf(equipo["registro"], equipo["tag"], equipo["config"], equipo["estado"],
                 equipo["cantidad"], equipo["origen"], registro_operacional=equipo["operacion"],
@@ -1739,6 +1743,8 @@ def generar_zip_fichas(equipos, imagenes, documento=None):
                 indice += 1
             usados.add(nombre_archivo.casefold())
             archivo.writestr(nombre_archivo, pdf)
+            if avance is not None:
+                avance(posicion, equipo["tag"])
     return salida.getvalue()
 
 
@@ -1749,27 +1755,54 @@ def orden_natural_tag(tag):
 
 def informe_por_planta(df, col_unidad, col_equipo, col_roscadas, db, operacionales, estado, incluir_bonete):
     tarea = st.session_state.get("informe_planta_tarea")
-    with st.expander("Informe PDF por planta", expanded=bool(tarea or st.session_state.get("informe_planta_resultado"))):
+    with st.expander("Informe PDF por planta", expanded=bool(tarea or st.session_state.get("informe_planta_resultado") or st.session_state.get("informe_planta_error"))), \
+            st.container(key="informe_planta_panel", gap="small"):
+        st.html("""<style>
+        .st-key-informe_planta_panel [data-testid="stWidgetLabel"] { margin-bottom: .2rem; }
+        .st-key-informe_planta_panel :is([data-baseweb="input"], [data-baseweb="select"] > div) { min-height: 2rem; }
+        .st-key-informe_planta_panel .st-key-preparar_planta button[kind="primary"] {
+            background: #12675e; border-color: #12675e; color: #fff; padding-inline: 1.15rem;
+        }
+        .st-key-informe_planta_panel .st-key-preparar_planta button[kind="primary"]:hover:not(:disabled) {
+            background: #0b514a; border-color: #0b514a;
+        }
+        .st-key-informe_planta_panel .st-key-preparar_planta button:disabled { opacity: .58; }
+        </style>""")
         if not col_unidad:
             st.info("La planilla necesita la columna Unidad de Proceso para preparar un informe por planta.")
             return
         plantas = sorted(v for v in df[col_unidad].unique() if informado(v))
-        planta = st.selectbox("Planta / Unidad de proceso", plantas, key="informe_planta_unidad")
-        st.caption("Incluye todos los equipos de la planta seleccionada. Los filtros del inventario no limitan este informe.")
-        formato = st.selectbox("Archivos a preparar", ["Informe general y PDF individuales (ZIP)",
-            "Solo PDF individuales (ZIP)", "Solo informe general"], key="informe_planta_formato")
-        st.caption("El ZIP contiene una ficha PDF independiente por equipo, igual que al exportarlos de a uno.")
-        st.caption("Cada equipo tiene su propia ficha. En modo Normal, sin roscas o solo con venteos/drenajes se incluye únicamente NS, excepto los modelos de tapas partidas.")
-        documento = campos_informe("informe_planta_documento")
-        con_imagenes = st.checkbox("Incluir vistas de los modelos 3D", value=True, key="informe_planta_imagenes")
-        modo_vistas = st.radio("Vistas al exportar", ["Normal · configuración actual", "NS, FS y vistas a 45° para todos", "Solo vistas a 45°"],
-                              key="informe_planta_modo_vistas", disabled=not con_imagenes)
-        solo_45 = modo_vistas == "Solo vistas a 45°"
-        todas_45 = solo_45 or modo_vistas == "NS, FS y vistas a 45° para todos"
-        st.caption("Normal conserva las cuatro vistas de los modelos de tapas partidas. La segunda opción agrega NS y FS a 45° a todos los equipos con modelo 3D. Solo vistas a 45° incluye únicamente los lados elegidos en el selector inferior. Aplica al ZIP y al informe general.")
-        seleccion_45 = st.selectbox("Vistas a 45° a incluir", ["NS y FS", "Solo NS", "Solo FS"], key="informe_planta_lados_45", disabled=not con_imagenes or not todas_45)
+        with st.container(horizontal=True, gap="small", vertical_alignment="bottom"):
+            planta = st.selectbox(
+                "Planta / Unidad", plantas, key="informe_planta_unidad", width=172,
+                help="Se incluyen todos los equipos de la planta seleccionada.",
+            )
+            formato = st.selectbox(
+                "Archivos a preparar", ["Informe general y PDF individuales (ZIP)",
+                    "Solo PDF individuales (ZIP)", "Solo informe general"],
+                key="informe_planta_formato", width=315,
+            )
+            with st.popover("Opciones 3D", icon=":material/view_in_ar:"):
+                con_imagenes = st.checkbox("Incluir vistas de los modelos 3D", value=True, key="informe_planta_imagenes")
+                modo_vistas = st.radio(
+                    "Vistas al exportar", ["Normal · configuración actual",
+                        "NS, FS y vistas a 45° para todos", "Solo vistas a 45°"],
+                    key="informe_planta_modo_vistas", disabled=not con_imagenes,
+                    help="La opción Normal conserva las vistas configuradas para cada modelo.",
+                )
+                solo_45 = modo_vistas == "Solo vistas a 45°"
+                todas_45 = solo_45 or modo_vistas == "NS, FS y vistas a 45° para todos"
+                seleccion_45 = st.selectbox(
+                    "Vistas a 45° a incluir", ["NS y FS", "Solo NS", "Solo FS"],
+                    key="informe_planta_lados_45", disabled=not con_imagenes or not todas_45,
+                )
         lados_45 = {"NS y FS":"ambas", "Solo NS":"ns", "Solo FS":"fs"}[seleccion_45]
-        if st.button("Preparar informe de la planta", disabled=bool(tarea) or not plantas, key="preparar_planta"):
+        documento = campos_informe("informe_planta_documento")
+        if st.button(
+            "Preparar informe de la planta", type="primary", icon=":material/picture_as_pdf:",
+            disabled=bool(tarea) or not plantas, key="preparar_planta",
+        ):
+            st.session_state.pop("informe_planta_error", None)
             equipos = []
             for registro in sorted(df[df[col_unidad] == planta].to_dict("records"),
                                    key=lambda fila: orden_natural_tag(fila[col_equipo])):
@@ -1789,6 +1822,8 @@ def informe_por_planta(df, col_unidad, col_equipo, col_roscadas, db, operacional
                 st.session_state["informe_planta_tarea"] = {"id": uuid.uuid4().hex, "planta": planta,
                     "equipos": equipos, "con_imagenes": con_imagenes, "vistas_45": todas_45, "solo_45": solo_45, "lados_45": lados_45, "omitidas": [], "formato": formato, "documento": documento}
                 st.rerun()
+        if st.session_state.get("informe_planta_error"):
+            st.error(st.session_state["informe_planta_error"])
         if tarea:
             if st.button("Cancelar preparación", key="cancelar_planta"):
                 st.session_state.pop("informe_planta_tarea", None)
@@ -1803,9 +1838,10 @@ def informe_por_planta(df, col_unidad, col_equipo, col_roscadas, db, operacional
             if pendientes:
                 equipo = pendientes[0]
                 clave = equipo["captura_key"]
-                st.progress((total_modelos - len(pendientes)) / max(1, total_modelos),
-                            text=f"Preparando vistas de {equipo['tag']} · {len(pendientes)} modelos pendientes")
-                st.caption("Mantén esta página abierta. Los modelos se preparan automáticamente uno a uno.")
+                aviso = st.status(f"Preparando vistas de {equipo['tag']}", expanded=True, state="running")
+                procesados = total_modelos - len(pendientes)
+                aviso.progress(procesados / max(1, total_modelos),
+                               text=f"{procesados} de {total_modelos} modelos procesados")
                 if st.button("Continuar sin imágenes de este equipo", key="omitir_captura_" + clave):
                     tarea["omitidas"].append(clave)
                     st.rerun()
@@ -1822,17 +1858,32 @@ def informe_por_planta(df, col_unidad, col_equipo, col_roscadas, db, operacional
                     elif captura.get("action") == "capture_error":
                         st.warning("No se pudo capturar este modelo. Puedes continuar sin sus imágenes.")
                 st.stop()
-            with st.spinner("Preparando los archivos PDF de la planta…"):
+            with st.status("Generando archivos del informe", expanded=True, state="running") as aviso:
                 imagenes = st.session_state if tarea["con_imagenes"] else {}
+                formato = tarea.get("formato", "Solo informe general")
+                con_pdf = formato != "Solo PDF individuales (ZIP)"
+                con_zip = formato != "Solo informe general"
+                cantidad = len(tarea["equipos"])
+                pasos = cantidad * (int(con_pdf) + int(con_zip))
+                barra = st.progress(0, text="Preparando las fichas de los equipos")
+
+                def actualizar_avance(posicion, tag, archivo, desplazamiento=0):
+                    barra.progress((desplazamiento + posicion) / pasos,
+                                   text=f"{archivo} · {posicion} de {cantidad} equipos · {tag}")
+
                 try:
-                    formato = tarea.get("formato", "Solo informe general")
-                    pdf = (generar_pdf_planta(tarea["equipos"], imagenes, planta=tarea["planta"], documento=tarea.get("documento"))
-                           if formato != "Solo PDF individuales (ZIP)" else None)
-                    zip_pdf = (generar_zip_fichas(tarea["equipos"], imagenes, documento=tarea.get("documento"))
-                               if formato != "Solo informe general" else None)
+                    pdf = (generar_pdf_planta(
+                        tarea["equipos"], imagenes, planta=tarea["planta"], documento=tarea.get("documento"),
+                        avance=lambda posicion, tag: actualizar_avance(posicion, tag, "PDF general"),
+                    ) if con_pdf else None)
+                    zip_pdf = (generar_zip_fichas(
+                        tarea["equipos"], imagenes, documento=tarea.get("documento"),
+                        avance=lambda posicion, tag: actualizar_avance(posicion, tag, "ZIP", cantidad if con_pdf else 0),
+                    ) if con_zip else None)
                 except Exception as exc:
-                    st.error(f"No se pudo generar el informe de planta: {exc}. Revisa que requirements.txt esté actualizado.")
-                    return
+                    st.session_state["informe_planta_error"] = f"No se pudo generar el informe de planta: {exc}"
+                    st.session_state.pop("informe_planta_tarea", None)
+                    st.rerun()
                 sin_imagen = [e["tag"] for e in tarea["equipos"] if tarea["con_imagenes"] and
                     (e["config"] is None or e["captura_key"] in tarea["omitidas"])]
                 st.session_state["informe_planta_resultado"] = {"planta": tarea["planta"], "pdf": pdf, "zip": zip_pdf,
