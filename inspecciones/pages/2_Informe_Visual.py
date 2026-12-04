@@ -2,6 +2,7 @@ from inspecciones.recursos import imagen_corporativa
 from inspecciones.configuracion import configuracion_google
 from inspecciones.archivos_drive import elegir_carpeta_informe
 from inspecciones.encabezado import encabezado_informe
+from inspecciones.anotaciones import boton_marcar, clave_foto, foto_marcada, recuperar_capas
 import io
 import re
 import json
@@ -57,7 +58,7 @@ if not st.session_state.get("autenticado", False) or st.session_state.get("usuar
 
 
 def limpiar_editor():
-    campos = {"num_informe", "ot", "fecha", "unidad", "tag", "descripcion", "aca", "motivo", "alcance", "inspector_firma", "drive_link", "buscar_equipo", "unidad_selector", "unidad_manual", "chk_eliminar", "exportacion_visual", "informe_guardado_selector", "guardado_visual", "carpeta_imagenes_actual"}
+    campos = {"marcas_visuales", "num_informe", "ot", "fecha", "unidad", "tag", "descripcion", "aca", "motivo", "alcance", "inspector_firma", "drive_link", "buscar_equipo", "unidad_selector", "unidad_manual", "chk_eliminar", "exportacion_visual", "informe_guardado_selector", "guardado_visual", "carpeta_imagenes_actual"}
     prefijos = ("cant_subpuntos_sec_", "tit_", "cont_", "img_resguardada_", "esq_resguardado_")
     for clave in list(st.session_state):
         if clave in campos or clave.startswith(prefijos):
@@ -396,7 +397,12 @@ def guardar_resguardo_informe(datos_encabezado, secciones_dinamicas, drive_link,
         filas = ws.get_all_values()
         secciones_serializables = {str(k): v for k, v in secciones_dinamicas.items()}
         secciones_serializables["_media"] = {"fotos": manifiesto_imagenes(fotos), "esquemas": manifiesto_imagenes(esquemas)}
-        secciones_json = json.dumps(secciones_serializables, ensure_ascii=False)
+        capas = recuperar_capas(fotos, st.session_state.get("marcas_visuales", {}))
+        if capas:
+            secciones_serializables["_media"]["marcas"] = capas
+        secciones_json = json.dumps(secciones_serializables, ensure_ascii=False, separators=(",", ":"))
+        if len(secciones_json.encode("utf-16-le")) // 2 > 50000:
+            return False, "El informe supera el límite de Google Sheets. Reduce las marcas o el texto e inténtalo nuevamente."
 
         fila_nueva = [
             num_inf,
@@ -477,6 +483,7 @@ def cargar_datos_informe(num_informe_sel):
                     "secciones_dinamicas": secciones_dict,
                     "inspector": f[10] if len(f) > 10 else "",
                     "drive_link": drive_link,
+                    "marcas_visuales": recuperar_capas(imgs_recuperadas, media.get("marcas")),
                     "imagenes_procesadas": imgs_recuperadas,
                     "esquemas_procesados": esquemas_recuperados
                 }
@@ -1072,6 +1079,7 @@ if btn_cargar:
                     st.session_state[f"tit_{s_num}_{idx}"] = sub.get("titulo", "")
                     st.session_state[f"cont_{s_num}_{idx}"] = sub.get("contenido", "")
 
+            st.session_state["marcas_visuales"] = datos_cargados["marcas_visuales"]
             st.session_state["imagenes_cargadas_resguardo"] = datos_cargados["imagenes_procesadas"]
             st.session_state["esquemas_cargados_resguardo"] = datos_cargados["esquemas_procesados"]
             st.success(f"¡Informe '{informe_sel}' cargado correctamente!")
@@ -1157,6 +1165,7 @@ st.markdown("---")
 st.markdown("#### 5. Registros Fotográficos y 6. Esquemas")
 
 imagenes_procesadas = []
+fotos_originales = []
 esquemas_procesados = []
 
 drive_folder_input = st.text_input(
@@ -1171,6 +1180,8 @@ if st.button("📥 CARGAR ARCHIVOS DESDE GOOGLE DRIVE", use_container_width=True
             imgs_drive, esq_drive, msg_drive = obtener_imagenes_desde_drive_folder(drive_folder_input)
             if imgs_drive or esq_drive:
                 limpiar_leyendas()
+                if st.session_state.get("carpeta_imagenes_actual") != drive_folder_input:
+                    st.session_state.pop("marcas_visuales", None)
                 st.session_state["carpeta_imagenes_actual"] = drive_folder_input
                 st.session_state["imagenes_cargadas_resguardo"] = imgs_drive
                 st.session_state["esquemas_cargados_resguardo"] = esq_drive
@@ -1187,9 +1198,14 @@ if st.session_state.get("imagenes_cargadas_resguardo"):
     cols = st.columns(3)
     for index, (img_bytes, pie_orig) in enumerate(imgs_res):
         with cols[index % 3]:
-            st.image(img_bytes, caption=f"Foto {index+1}", use_container_width=True)
+            clave = clave_foto(index, img_bytes)
+            registro = st.session_state.setdefault("marcas_visuales", {}).setdefault(clave, {})
+            vista = foto_marcada(img_bytes, registro.get("marcas", []))
+            st.image(vista, caption=f"Foto {index+1}", use_container_width=True)
+            boton_marcar(img_bytes, registro, f"marcar_visual_{clave}")
             pie_foto = st.text_input(f"Pie de foto {index+1}:", value=pie_orig, key=f"img_resguardada_{index}")
-            imagenes_procesadas.append((img_bytes, pie_foto))
+            fotos_originales.append((img_bytes, pie_foto))
+            imagenes_procesadas.append((vista, pie_foto))
 
 # Despliegue de Esquemas a Tamaño Completo
 if st.session_state.get("esquemas_cargados_resguardo"):
@@ -1230,7 +1246,7 @@ if not carpeta_coherente:
     st.warning("Cambiaste la carpeta de Drive. Carga sus imágenes antes de guardar o exportar.")
 if st.button("💾 RESGUARDAR INFORME EN GOOGLE SHEETS", type="primary", use_container_width=True, disabled=not carpeta_coherente):
     with st.spinner("Guardando resguardo del informe en Google Sheets..."):
-        exito, msg = guardar_resguardo_informe(datos_encabezado, secciones_dinamicas, drive_folder_input, inspector_firma, imagenes_procesadas, esquemas_procesados)
+        exito, msg = guardar_resguardo_informe(datos_encabezado, secciones_dinamicas, drive_folder_input, inspector_firma, fotos_originales, esquemas_procesados)
         if exito:
             st.success(msg)
         else:
