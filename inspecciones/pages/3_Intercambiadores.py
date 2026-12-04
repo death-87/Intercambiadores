@@ -1,5 +1,6 @@
 from inspecciones.recursos import imagen_corporativa
 from inspecciones.configuracion import configuracion_google
+from inspecciones.archivos_drive import elegir_carpeta_informe
 import io
 import re
 import json
@@ -1171,6 +1172,11 @@ h1 {font-size:1.8rem !important; color:#17324d;}
 h3,h4 {color:#17324d;}
 </style>""", unsafe_allow_html=True)
 st.title("Intercambiadores de calor · En desarrollo")
+
+carpeta_elegida = elegir_carpeta_informe(conectar_google_drive_service_account, "intercambiadores_drive")
+if carpeta_elegida:
+    st.session_state[clave_informe("drive_link")] = carpeta_elegida
+
 st.warning("Formato en desarrollo. Los guardados y eliminaciones de esta página corresponden únicamente al historial de pruebas de intercambiadores.")
 st.caption("QA/QC · El orden de las secciones corresponde al formato de informe requerido.")
 with st.expander("Nuevo informe", expanded=False):
@@ -1407,7 +1413,7 @@ drive_folder_input = st.text_input(
     placeholder="Ej: https://drive.google.com/drive/folders/1RPXZ8oUmM2eC1U6p3u3FlepKg6hvRLQC"
 )
 
-if st.button("📥 CARGAR ARCHIVOS DESDE GOOGLE DRIVE", use_container_width=True):
+if st.button("📥 CARGAR ARCHIVOS DESDE GOOGLE DRIVE", use_container_width=True) or carpeta_elegida:
     if drive_folder_input:
         with st.spinner("Descargando fotografías y esquemas desde Google Drive..."):
             imgs_drive, esq_drive, msg_drive = obtener_imagenes_desde_drive_folder(drive_folder_input)

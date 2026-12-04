@@ -1,5 +1,6 @@
 from inspecciones.recursos import imagen_corporativa
 from inspecciones.configuracion import configuracion_google
+from inspecciones.archivos_drive import elegir_carpeta_informe
 import io
 import re
 import json
@@ -1003,6 +1004,11 @@ h1 {font-size:1.8rem !important; color:#17324d;}
 h3,h4 {color:#17324d;}
 </style>""", unsafe_allow_html=True)
 st.title("Informe de inspección visual")
+
+carpeta_elegida = elegir_carpeta_informe(conectar_google_drive_service_account, "visual_drive")
+if carpeta_elegida:
+    st.session_state["drive_link"] = carpeta_elegida
+
 st.caption("QA/QC · El orden de las secciones corresponde al formato de informe requerido.")
 with st.expander("Nuevo informe", expanded=False):
     descartar = st.checkbox("Descartar los cambios actuales y comenzar un informe vacío", key="confirmar_nuevo_informe")
@@ -1196,7 +1202,7 @@ drive_folder_input = st.text_input(
     placeholder="Ej: https://drive.google.com/drive/folders/1RPXZ8oUmM2eC1U6p3u3FlepKg6hvRLQC"
 )
 
-if st.button("📥 CARGAR ARCHIVOS DESDE GOOGLE DRIVE", use_container_width=True):
+if st.button("📥 CARGAR ARCHIVOS DESDE GOOGLE DRIVE", use_container_width=True) or carpeta_elegida:
     if drive_folder_input:
         with st.spinner("Descargando fotografías y esquemas desde Google Drive..."):
             imgs_drive, esq_drive, msg_drive = obtener_imagenes_desde_drive_folder(drive_folder_input)
