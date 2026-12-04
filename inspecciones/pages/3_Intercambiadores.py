@@ -1,6 +1,7 @@
 from inspecciones.recursos import imagen_corporativa
 from inspecciones.configuracion import configuracion_google
 from inspecciones.archivos_drive import elegir_carpeta_informe
+from inspecciones.encabezado import encabezado_informe
 import io
 import re
 import json
@@ -1266,47 +1267,9 @@ if btn_eliminar:
 st.markdown("---")
 
 # 1. ENCABEZADO E IDENTIFICACIÓN
-st.markdown("#### 1. Encabezado e Identificación")
-
-col_search1, col_search2 = st.columns([2, 1])
-
-with col_search1:
-    lista_tags = ["-- Seleccionar de BASE EQUIPOS --"] + df_equipos["TAG"].tolist() if not df_equipos.empty else ["-- Sin datos --"]
-    tag_seleccionado = st.selectbox("🔍 Buscar TAG en BASE EQUIPOS:", lista_tags, key=clave_informe("buscar_equipo"))
-    aplicar_equipo = st.button("Aplicar equipo seleccionado")
-
-if aplicar_equipo and tag_seleccionado and tag_seleccionado != "-- Seleccionar de BASE EQUIPOS --" and not df_equipos.empty:
-    equipo_info = df_equipos[df_equipos["TAG"] == tag_seleccionado].iloc[0]
-    estado_informe['unidad'] = equipo_info["UNIDAD"]
-    estado_informe['unidad_selector'] = equipo_info["UNIDAD"] if equipo_info["UNIDAD"] in LISTA_PLANTAS else ""
-    estado_informe['unidad_manual'] = "" if equipo_info["UNIDAD"] in LISTA_PLANTAS else equipo_info["UNIDAD"]
-    estado_informe['descripcion'] = equipo_info["DESCRIPCIÓN"] if "DESCRIPCIÓN" in equipo_info else equipo_info["DESCRIPCION"]
-    estado_informe['aca'] = equipo_info["ACA"]
-    estado_informe['tag'] = tag_seleccionado
-
-col1, col2 = st.columns(2)
-
-with col1:
-    num_informe = st.text_input("N.º DE INFORME", key=clave_informe('num_informe'), placeholder="Ej: IV-2026-001")
-    fecha = st.date_input("FECHA", key=clave_informe('fecha'), value=date.today())
-    tag = st.text_input("TAG", key=clave_informe('tag'), placeholder="Ej: C-1302")
-    aca = st.text_input("ACA", key=clave_informe('aca'), placeholder="Ej: ACA-2026")
-
-with col2:
-    ot = st.text_input("OT", key=clave_informe('ot'), placeholder="Ej: 45001234")
-    col_u1, col_u2 = st.columns([2, 1])
-    val_u = estado_informe.get('unidad', '')
-    idx_u = LISTA_PLANTAS.index(val_u) + 1 if val_u in LISTA_PLANTAS else 0
-    with col_u1:
-        unidad_select = st.selectbox("UNIDAD / PLANTA (Seleccionar):", [""] + LISTA_PLANTAS, index=idx_u, key=clave_informe("unidad_selector"))
-    with col_u2:
-        unidad_manual = st.text_input("O escribir Unidad:", value=val_u if idx_u == 0 else "", placeholder="Manual", key=clave_informe("unidad_manual"))
-
-    unidad_final = unidad_manual.strip() if unidad_manual.strip() else unidad_select
-    descripcion = st.text_input("DESCRIPCIÓN", key=clave_informe('descripcion'), placeholder="Ej: Columna de Fraccionamiento")
-    motivo = st.text_input("MOTIVO", key=clave_informe('motivo'), placeholder="Ej: Inspección Programada")
-
-alcance = st.text_area("ALCANCE", key=clave_informe('alcance'), height=70, placeholder="Describa el alcance de la inspección...")
+(num_informe, fecha, tag, aca, ot, unidad_final, descripcion, motivo, alcance) = encabezado_informe(
+    df_equipos, LISTA_PLANTAS, estado_informe, clave_informe,
+)
 
 # SECCIONES TÉCNICAS DINÁMICAS
 st.markdown("---")
