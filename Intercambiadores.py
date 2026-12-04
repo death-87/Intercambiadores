@@ -186,6 +186,27 @@ def datos_operacionales(registro):
     return [{k: f[k] for k in ("Parámetro", *activos)} for f in filas]
 
 
+def es_columna_datos_fabricacion(nombre):
+    columna = normalizar(nombre)
+    if not columna or es_columna_auxiliar(nombre):
+        return False
+    if columna in {
+        "EQUIPO", "TAG", "TAG EQUIPO", "DENOMINACION", "UNIDAD DE PROCESO", "UNIDAD", "AREA",
+        "STATUS", "ESTATUS", "ESTADO", "TIPO (SAP)", "TIPO SAP", "TIPO DE INTERCAMBIADOR SAP",
+        "COMENTARIO", "COMENTARIOS", "DETALLE", "FOTO DE REFERENCIA", "CONEXIONES ROSCADAS",
+        "CANTIDAD PLUGS", "GEORREFERENCIA", "COORDENADAS", "LATITUD", "LAT", "LONGITUD", "LON", "LNG",
+        "SIN TITULO",
+    } or columna.startswith(("UNNAMED:", "ENLACE", "LINK", "URL")):
+        return False
+    return not any(columna.startswith(campo + " " + lado) for campo in ("TEMPERATURA", "PRESION", "PRODUCTO")
+                   for lado in ("TUBOS", "CARCAZA", "CARCASA", "INNER PIPE", "OUTER PIPE", "OUTLET PIPE"))
+
+
+def datos_fabricacion_pdf(registro):
+    return [(nombre, valor) for nombre, valor in registro.items()
+            if es_columna_datos_fabricacion(nombre) and pd.notna(valor) and str(valor).strip()]
+
+
 def datos_tecnicos(registro, registro_operacional=None):
     """Combina la ficha base con los datos operacionales vinculados al equipo."""
     def es_operacional(nombre):
@@ -290,7 +311,8 @@ def cargar_datos():
     data.columns = nombres
     for col in data.columns:
         data[col] = data[col].str.strip()
-        data[col] = data[col].map(lambda v: v if informado(v) else "Sin información")
+        if not es_columna_datos_fabricacion(col):
+            data[col] = data[col].map(lambda v: v if informado(v) else "Sin información")
     return data
 
 
@@ -1185,6 +1207,20 @@ def generar_pdf(registro, tag, config, estado_diseno, cantidad, origen, registro
         ("LEFTPADDING", (0, 0), (-1, -1), 12), ("RIGHTPADDING", (0, 0), (-1, -1), 12),
         ("TOPPADDING", (0, 0), (-1, -1), 10), ("BOTTOMPADDING", (0, 0), (-1, -1), 10),
     ]))
+    datos_fabricacion = datos_fabricacion_pdf(registro)
+    if datos_fabricacion:
+        filas = [[p("DATOS TÉCNICOS DEL EQUIPO", total_label_style), ""]]
+        filas.extend([p(nombre, body), Paragraph("<br/>".join(escape(str(valor)).splitlines()), cell)]
+                     for nombre, valor in datos_fabricacion)
+        tabla_fabricacion = Table(filas, colWidths=[62*mm, 118*mm], repeatRows=1, splitInRow=1)
+        tabla_fabricacion.setStyle(TableStyle([
+            ("SPAN", (0, 0), (1, 0)), ("BACKGROUND", (0, 0), (-1, 0), pale),
+            ("LINEABOVE", (0, 0), (-1, 0), 1.2, teal), ("GRID", (0, 0), (-1, -1), .45, line),
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+        ]))
+        elementos += [tabla_fabricacion, Spacer(1, 4*mm)]
+
     operacion = datos_operacionales(registro_operacional or {})
     if operacion:
         recuadro_operacion = Table([[p("DATOS OPERACIONALES", total_label_style)]],
