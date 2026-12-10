@@ -229,9 +229,18 @@ def leer_csv(hoja):
 def leer_filas_operacionales(contenido):
     """Una fila de longitud inválida no impide leer las demás ni desplaza sus columnas."""
     lector = csv.reader(StringIO(contenido, newline=""), strict=True)
-    encabezados = next(lector, None)
-    if not encabezados:
-        raise ValueError("La hoja Datos Operacionales está vacía.")
+    # La macro de Excel escribe encabezados en la fila 2; también
+    # admitir hojas que conservan una fila de título antes de la tabla.
+    encabezados = None
+    for _ in range(10):
+        candidato = next(lector, None)
+        if candidato is None:
+            break
+        if any(normalizar(c.lstrip("\ufeff")) == "DENOMINACION" for c in candidato):
+            encabezados = candidato
+            break
+    if encabezados is None:
+        raise ValueError("No se encontró el encabezado Denominación en las primeras 10 filas de Datos Operacionales.")
     columnas = [" ".join(c.lstrip("\ufeff").split()) or "Sin título" for c in encabezados]
     usados = set()
     for i, base in enumerate(columnas):
@@ -1772,6 +1781,13 @@ def informe_por_planta(df, col_unidad, col_equipo, col_roscadas, db, operacional
         plantas = sorted(v for v in df[col_unidad].unique() if informado(v))
         planta = st.selectbox("Planta / Unidad de proceso", plantas, key="informe_planta_unidad")
         st.caption("Incluye todos los equipos de la planta seleccionada. Los filtros del inventario no limitan este informe.")
+        tags_planta = [str(t).strip() for t in df.loc[df[col_unidad] == planta, col_equipo] if informado(t)]
+        con_operacion = [t for t in tags_planta if datos_operacionales(operacionales.get(normalizar(t)))]
+        st.caption(f"Datos operacionales disponibles: {len(con_operacion)} de {len(tags_planta)} equipos. Los demás se exportan sin esa sección.")
+        with st.expander("Ver disponibilidad de datos operacionales"):
+            st.write("Con datos: " + (", ".join(con_operacion) or "Ninguno"))
+            st.write("Sin datos disponibles o sin coincidencia única: " +
+                     (", ".join(t for t in tags_planta if t not in con_operacion) or "Ninguno"))
         formato = st.selectbox("Archivos a preparar", ["Informe general y PDF individuales (ZIP)",
             "Solo PDF individuales (ZIP)", "Solo informe general"], key="informe_planta_formato")
         st.caption("El ZIP contiene una ficha PDF independiente por equipo, igual que al exportarlos de a uno.")
@@ -1786,6 +1802,16 @@ def informe_por_planta(df, col_unidad, col_equipo, col_roscadas, db, operacional
         seleccion_45 = st.selectbox("Vistas a 45° a incluir", ["NS y FS", "Solo NS", "Solo FS"], key="informe_planta_lados_45", disabled=not con_imagenes or not todas_45)
         lados_45 = {"NS y FS":"ambas", "Solo NS":"ns", "Solo FS":"fs"}[seleccion_45]
         if st.button("Preparar informe de la planta", disabled=bool(tarea) or not plantas, key="preparar_planta"):
+            # Leer la hoja actualizada antes de fijar los datos del informe.
+            # Los duplicados eliminados en Sheets no deben seguir en caché.
+            operacion_export = operacionales
+            try:
+                cargar_operacionales.clear()
+                filas_actuales, denominacion_actual, _ = cargar_operacionales()
+                operacion_export, _ = vincular_operacionales(filas_actuales, df[col_equipo], denominacion_actual)
+            except Exception:
+                logging.getLogger(__name__).exception("No se pudo refrescar Datos Operacionales al exportar; se usan los datos disponibles")
+                st.warning("No se pudo refrescar Datos Operacionales; se exportarán los registros disponibles en esta sesión.")
             equipos = []
             for registro in sorted(df[df[col_unidad] == planta].to_dict("records"),
                                    key=lambda fila: orden_natural_tag(fila[col_equipo])):
@@ -1796,7 +1822,7 @@ def informe_por_planta(df, col_unidad, col_equipo, col_roscadas, db, operacional
                 cantidad, origen = contar_conexiones(registro, col_roscadas, config, incluir_bonete)
                 equipos.append({"registro": registro, "tag": tag, "config": config,
                     "estado": estado(tag), "cantidad": cantidad, "origen": origen,
-                    "operacion": operacionales.get(normalizar(tag)), "vistas_45": todas_45, "solo_45": solo_45, "lados_45": lados_45,
+                    "operacion": operacion_export.get(normalizar(tag)), "vistas_45": todas_45, "solo_45": solo_45, "lados_45": lados_45,
                     "captura_key": clave_captura(tag, config, todas_45)})
             if not equipos:
                 st.warning("No hay equipos válidos en esta planta.")
