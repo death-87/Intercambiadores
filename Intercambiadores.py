@@ -4,6 +4,8 @@ from io import BytesIO, StringIO
 from datetime import datetime
 from zoneinfo import ZoneInfo
 import base64
+import csv
+import logging
 import hashlib
 import json
 import math
@@ -124,7 +126,9 @@ def normalizar(texto):
 
 
 def informado(valor):
-    return normalizar(valor) not in {"", "NAN", "NONE", "NULL", "SIN INFORMACION", "N/A"}
+    return normalizar(valor) not in {"", "NAN", "NONE", "NULL", "SIN INFORMACION", "N/A",
+        "#N/A", "#N/D", "#REF!", "#VALUE!", "#VALOR!", "#DIV/0!", "#ERROR!", "#NAME?",
+        "#¿NOMBRE?", "#NUM!", "#¡NUM!", "#NULL!", "#¡NULO!", "#¡REF!", "#¡VALOR!", "#¡DIV/0!"}
 
 
 def es_columna_conn(nombre):
@@ -148,7 +152,9 @@ def buscar_columna(columnas, exactas, fragmentos=()):
 
 def datos_operacionales(registro):
     """Selecciona los circuitos con datos y conserva entrada/salida por separado."""
-    columnas = list(registro.index) if hasattr(registro, "index") else list(registro.keys())
+    if registro is None or not hasattr(registro, "keys"):
+        return []
+    columnas = list(registro.keys())
     def buscar_valor(campo, variantes, extremo=""):
         nombres = tuple(campo + " " + lado + (" " + extremo if extremo else "") for lado in variantes)
         columna = buscar_columna(columnas, nombres)
@@ -189,7 +195,7 @@ def datos_tecnicos(registro, registro_operacional=None):
     datos = [(k, v) for k, v in registro.items()
              if not es_columna_auxiliar(k)
              and normalizar(k) not in {"DETALLE", "FOTO DE REFERENCIA", "DENOMINACION"}
-             and not es_operacional(k)]
+             and not es_operacional(k) and informado(v)]
     fuente = registro_operacional or {}
     denominacion = buscar_columna(list(fuente), ("DENOMINACION",))
     if denominacion is not None and informado(fuente[denominacion]):
@@ -206,7 +212,7 @@ def datos_tecnicos(registro, registro_operacional=None):
     return datos
 
 
-def leer_csv(hoja):
+def descargar_csv(hoja):
     response = requests.get(
         f"https://docs.google.com/spreadsheets/d/{SHEET_ID}/gviz/tq",
         params={"tqx": "out:csv", "sheet": hoja, "nc": uuid.uuid4().hex}, timeout=25,
@@ -214,7 +220,50 @@ def leer_csv(hoja):
     response.raise_for_status()
     if response.text.lstrip().startswith("<"):
         raise ValueError("Google devolvió HTML en lugar de CSV. Revisa permisos y nombre de la hoja.")
-    return pd.read_csv(StringIO(response.text), dtype=str, keep_default_na=False)
+    return response.text
+
+
+def leer_csv(hoja):
+    return pd.read_csv(StringIO(descargar_csv(hoja)), dtype=str, keep_default_na=False)
+
+
+def leer_filas_operacionales(contenido):
+    """Una fila de longitud inválida no impide leer las demás ni desplaza sus columnas."""
+    lector = csv.reader(StringIO(contenido, newline=""), strict=True)
+    encabezados = next(lector, None)
+    if not encabezados:
+        raise ValueError("La hoja Datos Operacionales está vacía.")
+    columnas = [" ".join(c.lstrip("\ufeff").split()) or "Sin título" for c in encabezados]
+    usados = set()
+    for i, base in enumerate(columnas):
+        nombre, n = base, 2
+        while nombre in usados:
+            nombre = f"{base} ({n})"
+            n += 1
+        columnas[i] = nombre
+        usados.add(nombre)
+    denominacion = buscar_columna(columnas, ("DENOMINACION",))
+    if denominacion is None:
+        raise ValueError("La hoja Datos Operacionales necesita una columna Denominación (columna E).")
+    filas, avisos = [], []
+    while True:
+        numero = lector.line_num + 1
+        try:
+            valores = next(lector)
+        except StopIteration:
+            break
+        except csv.Error as exc:
+            avisos.append(f"Fila CSV {numero}: omitida por formato inválido ({exc}).")
+            continue
+        if not valores or not any(informado(v) for v in valores):
+            continue
+        if len(valores) > len(columnas):
+            avisos.append(f"Fila CSV {numero}: omitida por exceso de columnas ({valores[columnas.index(denominacion)]}).")
+            continue
+        # Un final de fila incompleto representa campos no disponibles.
+        valores += [""] * (len(columnas) - len(valores))
+        filas.append(dict(zip(columnas, valores)))
+    return filas, denominacion, avisos
 
 
 def vincular_operacionales(filas, tags, columna_denominacion):
@@ -225,6 +274,9 @@ def vincular_operacionales(filas, tags, columna_denominacion):
                 for tag in tags_busqueda}
     candidatos, avisos = {}, []
     for numero, fila in enumerate(filas, start=2):
+        if not isinstance(fila, dict):
+            avisos.append(f"Registro {numero}: omitido por formato inválido.")
+            continue
         texto = normalizar(fila.get(columna_denominacion, ""))
         columna_ubicacion = next((c for c in fila if normalizar(c) in {
             "UBICAC.TECNICA", "UBICAC. TECNICA", "UBICACION TECNICA"}), None)
@@ -261,12 +313,7 @@ def vincular_operacionales(filas, tags, columna_denominacion):
 
 @st.cache_data(ttl=300, show_spinner=False)
 def cargar_operacionales():
-    data = leer_csv(HOJA_OPERACION)
-    data.columns = [" ".join(str(c).split()) for c in data.columns]
-    denominacion = buscar_columna(data.columns, ("DENOMINACION",))
-    if denominacion is None:
-        raise ValueError("La hoja Datos Operacionales necesita una columna Denominación (columna E).")
-    return data.to_dict("records"), denominacion
+    return leer_filas_operacionales(descargar_csv(HOJA_OPERACION))
 
 
 @st.cache_data(ttl=300, show_spinner=False)
@@ -1177,7 +1224,11 @@ def generar_pdf(registro, tag, config, estado_diseno, cantidad, origen, registro
         ("LEFTPADDING", (0, 0), (-1, -1), 12), ("RIGHTPADDING", (0, 0), (-1, -1), 12),
         ("TOPPADDING", (0, 0), (-1, -1), 10), ("BOTTOMPADDING", (0, 0), (-1, -1), 10),
     ]))
-    operacion = datos_operacionales(registro_operacional or {})
+    try:
+        operacion = datos_operacionales(registro_operacional or {})
+    except Exception:
+        logging.getLogger(__name__).exception("Datos operacionales omitidos para %s", tag)
+        operacion = []
     if operacion:
         recuadro_operacion = Table([[p("DATOS OPERACIONALES", total_label_style)]],
                                   colWidths=[180 * mm])
@@ -1907,9 +1958,10 @@ def main():
     operacionales, avisos_operacionales = {}, []
     error_operacionales = None
     try:
-        filas_operacionales, columna_denominacion = cargar_operacionales()
-        operacionales, avisos_operacionales = vincular_operacionales(
+        filas_operacionales, columna_denominacion, avisos_csv = cargar_operacionales()
+        operacionales, avisos_vinculo = vincular_operacionales(
             filas_operacionales, df[col_equipo], columna_denominacion)
+        avisos_operacionales = avisos_csv + avisos_vinculo
     except Exception as exc:
         error_operacionales = str(exc)
         st.warning(f"No se pudo leer {HOJA_OPERACION}: {exc}")
@@ -2065,7 +2117,12 @@ def main():
             if registro_operacional is None:
                 st.caption("Datos operacionales no disponibles." if error_operacionales else
                            "Sin una coincidencia única en Datos Operacionales para este equipo.")
-            operacion = datos_operacionales(registro_operacional or {})
+            try:
+                operacion = datos_operacionales(registro_operacional or {})
+            except Exception:
+                logging.getLogger(__name__).exception("Datos operacionales omitidos para %s", tag)
+                registro_operacional, operacion = None, []
+                st.warning("No se pudieron interpretar los datos operacionales de este equipo.")
             if operacion:
                 if "Inner pipe" in operacion[0] or "Outer pipe" in operacion[0]:
                     st.caption("Intercambiador horquilla · Inner pipe / Outer pipe")
