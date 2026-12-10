@@ -788,6 +788,13 @@ def cantidad_entera(valor):
         return None
 
 
+def falta_plano(registro):
+    columnas = list(registro.index) if hasattr(registro, "index") else list(registro.keys())
+    columna = buscar_columna(columnas, ("COMENTARIO", "COMENTARIOS"), ("COMENTARIO",))
+    texto = normalizar(registro[columna]) if columna is not None else ""
+    return bool(re.search(r'\b(?:FALTA(?:N)?(?: EL| LOS| DE)? PLANOS?|SIN PLANOS?|NO (?:SE )?DISPONE DE PLANOS?|NO HAY PLANOS?|PLANOS? NO DISPONIBLES?)\b', texto))
+
+
 def sin_roscas_declarado(registro):
     columnas = list(registro.index) if hasattr(registro, "index") else list(registro.keys())
     columna = buscar_columna(columnas, ("COMENTARIO", "COMENTARIOS"), ("COMENTARIO",))
@@ -795,7 +802,9 @@ def sin_roscas_declarado(registro):
 
 
 def estado_conexiones_roscadas(registro, cantidad, config=None):
-    declarado = sin_roscas_declarado(registro)
+    if falta_plano(registro) and (cantidad is None or cantidad == 0):
+        return "Sin información"
+    declarado = sin_roscas_declarado(registro) and not falta_plano(registro)
     if declarado or cantidad == 0:
         if (cantidad is not None and cantidad > 0) or registro_roscas(config, registro):
             return "Revisar discrepancia"
@@ -805,14 +814,20 @@ def estado_conexiones_roscadas(registro, cantidad, config=None):
 
 def contar_conexiones(registro, col_roscadas, config, incluir_bonete):
     n = cantidad_entera(registro[col_roscadas]) if col_roscadas else None
+    if falta_plano(registro) and (n is None or n == 0):
+        conexiones = filas_roscas(config) if config is not None else filas_roscas_planilla(registro)
+        return (len(conexiones), "Levantamiento en terreno / modelo 3D" if config is not None else "Registro de conexiones en planilla") if conexiones else (
+            None, "Falta plano; sin conexiones registradas para determinar cantidad")
     if n is not None:
         return n, "Total declarado en planilla"
-    if sin_roscas_declarado(registro) and not registro_roscas(config, registro):
+    if not falta_plano(registro) and sin_roscas_declarado(registro) and not registro_roscas(config, registro):
         return 0, "Sin conexiones roscadas declarado en comentarios"
     if config is None:
         conexiones = filas_roscas_planilla(registro)
         return (len(conexiones), "Contado desde las columnas H–AC de Hoja 1") if conexiones else (
             None, "Sin cantidad válida ni conexiones disponibles")
+    if filas_roscas(config):
+        return len(filas_roscas(config)), "Levantamiento en terreno / modelo 3D"
     n = sum(
         1 if noz.get("connectionType", "flanged") == "threaded"
         else int(noz.get("hasNS", False)) + int(noz.get("hasFS", False))
@@ -1073,7 +1088,7 @@ def aviso_diferencia_roscas(registro, config):
     columnas = list(registro.index) if hasattr(registro, "index") else list(registro.keys())
     columna = buscar_columna(columnas, ("CONEXIONES ROSCADAS", "CANTIDAD PLUGS"), ("ROSCAD", "PLUG"))
     total_excel = cantidad_entera(registro[columna]) if columna is not None else None
-    if total_excel is None:
+    if total_excel is None or (total_excel == 0 and falta_plano(registro)):
         return None
     total_modelo = len(filas_roscas(config))
     if total_excel == total_modelo:
@@ -1190,7 +1205,9 @@ def generar_pdf(registro, tag, config, estado_diseno, cantidad, origen, registro
 
     conexiones = registro_roscas(config, registro)
     estado_roscas = estado_conexiones_roscadas(registro, cantidad, config)
-    if estado_roscas == "Sin conexiones roscadas" or sin_roscas_declarado(registro) or (cantidad == 0 and conexiones):
+    if falta_plano(registro):
+        elementos += [p("OBSERVACIÓN: No se dispone de plano de fabricación. Las conexiones registradas en el modelo 3D corresponden al levantamiento en terreno; la identificación documental de los TAG faltantes queda pendiente.", body), Spacer(1, 3 * mm)]
+    if estado_roscas == "Sin conexiones roscadas" or (sin_roscas_declarado(registro) and not falta_plano(registro)) or (cantidad == 0 and conexiones and not falta_plano(registro)):
         conflicto = estado_roscas == "Revisar discrepancia"
         destacado_style = ParagraphStyle("hx_sin_roscas", parent=body, fontName="Helvetica-Bold",
             fontSize=11, leading=14, textColor=navy)
@@ -1208,7 +1225,7 @@ def generar_pdf(registro, tag, config, estado_diseno, cantidad, origen, registro
             ("TOPPADDING", (0, 0), (-1, -1), 5), ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
         ]))
         elementos += [KeepTogether([destacado, Spacer(1, 3 * mm)])]
-    omitir_registro_vacio = not conexiones and estado_roscas != "Revisar discrepancia" and (estado_roscas == "Sin conexiones roscadas" or sin_roscas_declarado(registro))
+    omitir_registro_vacio = not falta_plano(registro) and not conexiones and estado_roscas != "Revisar discrepancia" and (estado_roscas == "Sin conexiones roscadas" or sin_roscas_declarado(registro))
     total = cantidad if cantidad is not None else "No disponible"
     total_label_style = ParagraphStyle("hx_total_label", parent=body,
                                       fontName="Helvetica-Bold", fontSize=11, leading=14, textColor=navy)
@@ -1281,7 +1298,7 @@ def generar_pdf(registro, tag, config, estado_diseno, cantidad, origen, registro
         ]))
         elementos.append(tabla_roscas)
     elif not omitir_registro_vacio:
-        elementos.append(p("No hay conexiones roscadas registradas.", body))
+        elementos.append(p("Cantidad de conexiones no determinada; falta plano." if falta_plano(registro) else "No hay conexiones roscadas registradas.", body))
     conjunto = (config or {}).get("assemblyContext", {}).get("lower") or config or {}
     titulo_vistas = "VISTA DEL CONJUNTO" if conjunto.get("stackedEquipment") else "VISTA DEL EQUIPO"
     if conjunto.get("stackedEquipment") and (imagen_modelo or imagen_posterior):
@@ -2103,6 +2120,8 @@ def main():
                     f'<span class="hx-pill">{escape(estatus)}</span>'
                     f'<span class="hx-pill">3D · {escape(estado(tag))}</span></div></div>', unsafe_allow_html=True)
         clasificacion_roscas = estado_conexiones_roscadas(registro, cantidad, config)
+        if falta_plano(registro):
+            st.info("Falta plano de fabricación: se conservan las conexiones del levantamiento en terreno y los TAG faltantes quedan pendientes de identificación documental.")
         if clasificacion_roscas == "Sin conexiones roscadas":
             st.success("EQUIPO SIN CONEXIONES ROSCADAS · " + ("Declarado en los comentarios de Hoja 1." if sin_roscas_declarado(registro) else "Cantidad registrada: 0."))
         elif clasificacion_roscas == "Revisar discrepancia":
