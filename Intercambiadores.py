@@ -157,16 +157,19 @@ def datos_operacionales(registro):
     columnas = list(registro.keys())
     def buscar_valor(campo, variantes, extremo=""):
         nombres = tuple(campo + " " + lado + (" " + extremo if extremo else "") for lado in variantes)
-        columna = buscar_columna(columnas, nombres)
-        if columna is None:
-            columna = next((c for c in columnas if any(normalizar(c).startswith(n + " (")
-                            or normalizar(c).startswith(n + " [") for n in nombres)), None)
-        valor = registro[columna] if columna is not None else None
-        return valor if informado(valor) else ""
-    horquilla = any(re.search(r'\b(?:INNER|OUTER|OUTLET)\s+PIPE\b', normalizar(c))
-                    and informado(registro[c]) for c in columnas)
-    lados = (("Inner pipe", ("INNER PIPE",)), ("Outer pipe", ("OUTER PIPE", "OUTLET PIPE"))) if horquilla else (
-        ("Tubos", ("TUBOS",)), ("Carcasa", ("CARCASA", "CARCAZA")))
+        # Buscar también encabezados duplicados o alternativos con datos;
+        # una columna vacía no debe ocultar otra columna válida.
+        for columna in columnas:
+            nombre = normalizar(columna)
+            if any(nombre == n or nombre.startswith(n + " (") or nombre.startswith(n + " [") for n in nombres):
+                valor = registro.get(columna)
+                if informado(valor) and normalizar(valor) not in {"-", "—", "S/I", "SIN DATOS", "NO DISPONIBLE"}:
+                    return valor
+        return ""
+    # Los circuitos se evalúan independientemente: no descartar campos
+    # disponibles por la presencia de datos en otro circuito.
+    lados = (("Tubos", ("TUBOS", "TUBO")), ("Carcasa", ("CARCASA", "CARCAZA")),
+             ("Inner pipe", ("INNER PIPE",)), ("Outer pipe", ("OUTER PIPE", "OUTLET PIPE")))
     filas = []
     parametros = [("Temperatura IN (°C)", "TEMPERATURA", "IN"),
                   ("Temperatura OUT (°C)", "TEMPERATURA", "OUT"),
@@ -178,10 +181,6 @@ def datos_operacionales(registro):
             fila[lado] = buscar_valor(campo, variantes, extremo)
         if any(informado(fila[lado]) for lado, _ in lados):
             filas.append(fila)
-    if not any(f["Parámetro"] == "Temperatura OUT (°C)" for f in filas):
-        for fila in filas:
-            if fila["Parámetro"] == "Temperatura IN (°C)":
-                fila["Parámetro"] = "Temperatura (°C)"
     activos = [lado for lado, _ in lados if any(informado(f[lado]) for f in filas)]
     return [{k: f[k] for k in ("Parámetro", *activos)} for f in filas]
 
@@ -1242,33 +1241,37 @@ def generar_pdf(registro, tag, config, estado_diseno, cantidad, origen, registro
         ("TOPPADDING", (0, 0), (-1, -1), 10), ("BOTTOMPADDING", (0, 0), (-1, -1), 10),
     ]))
     try:
-        operacion = datos_operacionales(registro_operacional or {})
+        operacion = datos_operacionales(registro_operacional)
     except Exception:
         logging.getLogger(__name__).exception("Datos operacionales omitidos para %s", tag)
         operacion = []
+    # La sección es opcional y se agrega únicamente cuando su tabla
+    # se construye correctamente, sin afectar el resto de la ficha.
     if operacion:
-        recuadro_operacion = Table([[p("DATOS OPERACIONALES", total_label_style)]],
-                                  colWidths=[180 * mm])
-        recuadro_operacion.setStyle(TableStyle([
-            ("BACKGROUND", (0, 0), (-1, -1), pale), ("BOX", (0, 0), (-1, -1), 1.2, teal),
-            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-            ("LEFTPADDING", (0, 0), (-1, -1), 12), ("RIGHTPADDING", (0, 0), (-1, -1), 12),
-            ("TOPPADDING", (0, 0), (-1, -1), 10), ("BOTTOMPADDING", (0, 0), (-1, -1), 10),
-        ]))
-        elementos += [recuadro_operacion, Spacer(1, 2 * mm)]
-        columnas_operacion = list(operacion[0]) if operacion else ["Parámetro"]
-        datos_operacion = [[p(k.upper(), cell_header) for k in columnas_operacion]] + [
-            [p(fila[k]) for k in columnas_operacion] for fila in operacion
-        ]
-        tabla_operacion = Table(datos_operacion, colWidths=[180 * mm / len(columnas_operacion)] * len(columnas_operacion), repeatRows=1)
-        tabla_operacion.setStyle(TableStyle([
-            ("BACKGROUND", (0, 0), (-1, 0), teal), ("GRID", (0, 0), (-1, -1), .4, line),
-            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, pale]),
-            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-            ("LEFTPADDING", (0, 0), (-1, -1), 6), ("RIGHTPADDING", (0, 0), (-1, -1), 6),
-            ("TOPPADDING", (0, 0), (-1, -1), 6), ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
-        ]))
-        elementos += [tabla_operacion, Spacer(1, 6 * mm)]
+        try:
+            recuadro_operacion = Table([[p("DATOS OPERACIONALES", total_label_style)]],
+                                      colWidths=[180 * mm])
+            recuadro_operacion.setStyle(TableStyle([
+                ("BACKGROUND", (0, 0), (-1, -1), pale), ("BOX", (0, 0), (-1, -1), 1.2, teal),
+                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                ("LEFTPADDING", (0, 0), (-1, -1), 12), ("RIGHTPADDING", (0, 0), (-1, -1), 12),
+                ("TOPPADDING", (0, 0), (-1, -1), 10), ("BOTTOMPADDING", (0, 0), (-1, -1), 10),
+            ]))
+            columnas_operacion = list(operacion[0]) if operacion else ["Parámetro"]
+            datos_operacion = [[p(k.upper(), cell_header) for k in columnas_operacion]] + [
+                [p(fila.get(k, "")) for k in columnas_operacion] for fila in operacion
+            ]
+            tabla_operacion = Table(datos_operacion, colWidths=[180 * mm / len(columnas_operacion)] * len(columnas_operacion), repeatRows=1)
+            tabla_operacion.setStyle(TableStyle([
+                ("BACKGROUND", (0, 0), (-1, 0), teal), ("GRID", (0, 0), (-1, -1), .4, line),
+                ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, pale]),
+                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                ("LEFTPADDING", (0, 0), (-1, -1), 6), ("RIGHTPADDING", (0, 0), (-1, -1), 6),
+                ("TOPPADDING", (0, 0), (-1, -1), 6), ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+            ]))
+            elementos += [recuadro_operacion, Spacer(1, 2 * mm), tabla_operacion, Spacer(1, 6 * mm)]
+        except Exception:
+            logging.getLogger(__name__).exception("No se pudo construir la tabla operacional de %s; se conserva la ficha", tag)
     if not omitir_registro_vacio:
         elementos += [recuadro_total, Spacer(1, 2 * mm)]
     aviso_roscas = aviso_diferencia_roscas(registro, config)
@@ -1679,7 +1682,7 @@ def generar_pdf_planta(equipos, imagenes, planta=None, agrupar_sin_roscas=False,
     for indice, equipo in enumerate(equipos):
         clave = equipo["captura_key"]
         pdf = generar_pdf(equipo["registro"], equipo["tag"], equipo["config"], equipo["estado"],
-                          equipo["cantidad"], equipo["origen"], registro_operacional=equipo["operacion"],
+                          equipo["cantidad"], equipo["origen"], registro_operacional=equipo.get("operacion"),
                           imagen_modelo=imagenes.get("captura_pdf_" + clave),
                           imagen_posterior=imagenes.get("captura_posterior_pdf_" + clave),
                           imagen_angular=imagenes.get("captura_angular_pdf_" + clave),
@@ -1737,7 +1740,7 @@ def generar_zip_fichas(equipos, imagenes, documento=None):
         for equipo in equipos:
             clave = equipo["captura_key"]
             pdf = generar_pdf(equipo["registro"], equipo["tag"], equipo["config"], equipo["estado"],
-                equipo["cantidad"], equipo["origen"], registro_operacional=equipo["operacion"],
+                equipo["cantidad"], equipo["origen"], registro_operacional=equipo.get("operacion"),
                 imagen_modelo=imagenes.get("captura_pdf_" + clave),
                 imagen_posterior=imagenes.get("captura_posterior_pdf_" + clave),
                 imagen_angular=imagenes.get("captura_angular_pdf_" + clave),
