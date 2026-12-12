@@ -2049,6 +2049,9 @@ def main():
             if elegido is not None:
                 filtrado = filtrado[filtrado[col] == elegido]
     informe_por_planta(df, col_unidad, col_equipo, col_roscadas, db, operacionales, estado, incluir_bonete)
+    if col_unidad and "A0ALQ" in df[col_unidad].values:
+        from materiales_alq import panel as panel_materiales_alq
+        panel_materiales_alq(st, leer_csv)
     cantidades = []
     for _, row in filtrado.iterrows():
         cfg = db.get(normalizar(row[col_equipo]), {}).get("data")
