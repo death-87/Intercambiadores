@@ -1,5 +1,6 @@
 from xml.sax.saxutils import escape
 from inspecciones.importar_informe import importar_informe
+from inspecciones import fotos_visuales as fv
 from inspecciones.recursos import imagen_corporativa
 from inspecciones.configuracion import configuracion_google
 from inspecciones.archivos_drive import elegir_carpeta_informe
@@ -60,6 +61,8 @@ if not st.session_state.get("autenticado", False) or st.session_state.get("usuar
 
 
 def limpiar_editor():
+    fv.reiniciar_carga()
+    st.session_state["fotos_manuales"] = set()
     campos = {"marcas_visuales", "num_informe", "ot", "fecha", "unidad", "tag", "descripcion", "aca", "motivo", "alcance", "inspector_firma", "drive_link", "buscar_equipo", "unidad_selector", "unidad_manual", "chk_eliminar", "exportacion_visual", "informe_guardado_selector", "guardado_visual", "carpeta_imagenes_actual"}
     prefijos = ("cant_subpuntos_sec_", "tit_", "cont_", "img_resguardada_", "esq_resguardado_")
     for clave in list(st.session_state):
@@ -85,6 +88,11 @@ def limpiar_leyendas():
     for clave in list(st.session_state):
         if clave.startswith(("img_resguardada_", "esq_resguardado_")):
             del st.session_state[clave]
+
+
+def titulo_pdf(n, texto):
+    limpio = re.sub(r'^Foto\s*\d+\s*:\s*', '', str(texto), flags=re.IGNORECASE).strip()
+    return f"Foto {n}: {escape(limpio)}" if limpio else f"Foto {n}"
 
 
 def manifiesto_imagenes(imagenes):
@@ -399,6 +407,10 @@ def guardar_resguardo_informe(datos_encabezado, secciones_dinamicas, drive_link,
         filas = ws.get_all_values()
         secciones_serializables = {str(k): v for k, v in secciones_dinamicas.items()}
         secciones_serializables["_media"] = {"fotos": manifiesto_imagenes(fotos), "esquemas": manifiesto_imagenes(esquemas)}
+        ids_manuales = set(st.session_state.get("fotos_manuales", ()))
+        for item in secciones_serializables["_media"]["fotos"]:
+            if item["sha256"] in ids_manuales:
+                item["manual"] = True
         capas = recuperar_capas(fotos, st.session_state.get("marcas_visuales", {}))
         if capas:
             secciones_serializables["_media"]["marcas"] = capas
@@ -427,9 +439,14 @@ def guardar_resguardo_informe(datos_encabezado, secciones_dinamicas, drive_link,
                 fila_idx = idx
                 break
 
+        if fila_idx and st.session_state.get("usuario_actual") != "jnavarrete":
+            return False, "Solo jnavarrete puede modificar un informe guardado. Para crear otro, utiliza un número de informe nuevo."
+        if ids_manuales:
+            try:
+                fv.guardar_fotos(conectar_google_sheets(), fotos, ids_manuales)
+            except Exception:
+                return False, "No se pudo verificar el respaldo de las fotos. El historial no se actualizó. Descarga el ZIP y revisa los permisos y la capacidad de Google Sheets."
         if fila_idx:
-            if st.session_state.get('usuario_actual') != 'jnavarrete':
-                return False, 'Solo jnavarrete puede modificar un informe guardado. Para crear otro, utiliza un número de informe nuevo.'
             ws.update(range_name=f"A{fila_idx}:L{fila_idx}", values=[fila_nueva], value_input_option="RAW")
             mensaje = f"✅ Informe '{num_inf}' actualizado correctamente en Google Sheets."
         else:
@@ -437,6 +454,8 @@ def guardar_resguardo_informe(datos_encabezado, secciones_dinamicas, drive_link,
             mensaje = f"✅ Informe '{num_inf}' resguardado exitosamente en Google Sheets."
 
         st.cache_data.clear()
+        if ids_manuales:
+            mensaje += f" Fotos manuales guardadas y verificadas: {len(ids_manuales)}."
         return True, mensaje
 
     except Exception as e:
@@ -470,6 +489,9 @@ def cargar_datos_informe(num_informe_sel):
                 if drive_link:
                     imgs_recuperadas, esquemas_recuperados, _ = obtener_imagenes_desde_drive_folder(drive_link)
 
+                manuales = {m["sha256"] for m in media.get("fotos", []) if m.get("manual")}
+                if manuales:
+                    imgs_recuperadas.extend(fv.leer_fotos(conectar_google_sheets(), sorted(manuales)))
                 imgs_recuperadas = restaurar_imagenes(imgs_recuperadas, media.get("fotos"))
                 esquemas_recuperados = restaurar_imagenes(esquemas_recuperados, media.get("esquemas"))
                 return {
@@ -486,6 +508,7 @@ def cargar_datos_informe(num_informe_sel):
                     "inspector": f[10] if len(f) > 10 else "",
                     "drive_link": drive_link,
                     "marcas_visuales": recuperar_capas(imgs_recuperadas, media.get("marcas")),
+                    "fotos_manuales": manuales,
                     "imagenes_procesadas": imgs_recuperadas,
                     "esquemas_procesados": esquemas_recuperados
                 }
@@ -617,14 +640,14 @@ def generar_pdf_plantilla_inspeccion(datos_encabezado, secciones_dinamicas, imag
 
             row_cells = []
             img_bytes1, label1 = imagenes_procesadas[i]
-            img_obj1 = RLImage(BytesIO(img_bytes1), width=9.33*cm, height=7.0*cm)
-            cell1 = [img_obj1, Paragraph(f"<font size=8><b>{label1}</b></font>", cell_body)]
+            img_obj1 = RLImage(BytesIO(img_bytes1), width=9.33*cm, height=7.0*cm, kind="proportional")
+            cell1 = [img_obj1, Paragraph(f"<font size=8><b>{titulo_pdf(i+1, label1)}</b></font>", cell_body)]
             row_cells.append(cell1)
 
             if i + 1 < len(imagenes_procesadas):
                 img_bytes2, label2 = imagenes_procesadas[i+1]
-                img_obj2 = RLImage(BytesIO(img_bytes2), width=9.33*cm, height=7.0*cm)
-                cell2 = [img_obj2, Paragraph(f"<font size=8><b>{label2}</b></font>", cell_body)]
+                img_obj2 = RLImage(BytesIO(img_bytes2), width=9.33*cm, height=7.0*cm, kind="proportional")
+                cell2 = [img_obj2, Paragraph(f"<font size=8><b>{titulo_pdf(i+2, label2)}</b></font>", cell_body)]
                 row_cells.append(cell2)
             else:
                 row_cells.append("")
@@ -1056,7 +1079,13 @@ if btn_cargar:
         datos_cargados = cargar_datos_informe(informe_sel)
         if datos_cargados:
             limpiar_leyendas()
-            st.session_state["buscar_equipo"] = "-- Seleccionar de BASE EQUIPOS --"
+            fv.reiniciar_carga()
+            st.session_state["fotos_manuales"] = datos_cargados["fotos_manuales"]
+            for i, (_, titulo) in enumerate(datos_cargados["imagenes_procesadas"]):
+                st.session_state[f"img_resguardada_{i}"] = titulo
+            for i, (_, titulo) in enumerate(datos_cargados["esquemas_procesados"]):
+                st.session_state[f"esq_resguardado_{i}"] = titulo
+            st.session_state["buscar_equipo"] = None
             st.session_state.pop("exportacion_visual", None)
             st.session_state["carpeta_imagenes_actual"] = datos_cargados["drive_link"]
             st.session_state['num_informe'] = datos_cargados['num_informe']
@@ -1172,6 +1201,8 @@ imagenes_procesadas = []
 fotos_originales = []
 esquemas_procesados = []
 
+fv.panel_carga()
+st.markdown("##### Google Drive (opcional)")
 drive_folder_input = st.text_input(
     "Pegar URL o ID de Carpeta en Google Drive con las fotos y esquemas:",
     key="drive_link",
@@ -1183,11 +1214,13 @@ if st.button("📥 CARGAR ARCHIVOS DESDE GOOGLE DRIVE", use_container_width=True
         with st.spinner("Descargando fotografías y esquemas desde Google Drive..."):
             imgs_drive, esq_drive, msg_drive = obtener_imagenes_desde_drive_folder(drive_folder_input)
             if imgs_drive or esq_drive:
-                limpiar_leyendas()
-                if st.session_state.get("carpeta_imagenes_actual") != drive_folder_input:
-                    st.session_state.pop("marcas_visuales", None)
+                manuales = st.session_state.get("fotos_manuales", set())
+                conservar = [i for i, (datos, _) in enumerate(st.session_state[fv.FOTOS])
+                             if fv.huella(datos) in manuales]
+                fv.organizar(conservar, [(datos, pie) for datos, pie in imgs_drive if fv.huella(datos) not in manuales])
+                for i, (_, titulo) in enumerate(esq_drive):
+                    st.session_state[f"esq_resguardado_{i}"] = titulo
                 st.session_state["carpeta_imagenes_actual"] = drive_folder_input
-                st.session_state["imagenes_cargadas_resguardo"] = imgs_drive
                 st.session_state["esquemas_cargados_resguardo"] = esq_drive
                 st.success(msg_drive)
                 st.rerun()
@@ -1207,7 +1240,11 @@ if st.session_state.get("imagenes_cargadas_resguardo"):
             vista = foto_marcada(img_bytes, registro.get("marcas", []))
             st.image(vista, caption=f"Foto {index+1}", use_container_width=True)
             boton_marcar(img_bytes, registro, f"marcar_visual_{clave}")
-            pie_foto = st.text_input(f"Pie de foto {index+1}:", value=pie_orig, key=f"img_resguardada_{index}")
+            id_pie = f"img_resguardada_{index}"
+            st.session_state.setdefault(id_pie, pie_orig)
+            pie_foto = st.text_input(f"Título de foto {index+1}", key=id_pie,
+                                     placeholder="Ej. M1 – Anillo perimetral")
+            fv.controles(index, len(imgs_res))
             fotos_originales.append((img_bytes, pie_foto))
             imagenes_procesadas.append((vista, pie_foto))
 
@@ -1245,11 +1282,11 @@ datos_encabezado = {
 st.markdown("---")
 st.markdown("#### 💾 Resguardo del Informe")
 
-carpeta_coherente = not (imagenes_procesadas or esquemas_procesados) or drive_folder_input == st.session_state.get("carpeta_imagenes_actual")
+carpeta_coherente = not (imagenes_procesadas or esquemas_procesados) or drive_folder_input == st.session_state.get("carpeta_imagenes_actual", "")
 if not carpeta_coherente:
     st.warning("Cambiaste la carpeta de Drive. Carga sus imágenes antes de guardar o exportar.")
-if st.button("💾 RESGUARDAR INFORME EN GOOGLE SHEETS", type="primary", use_container_width=True, disabled=not carpeta_coherente):
-    with st.spinner("Guardando resguardo del informe en Google Sheets..."):
+if st.button("💾 Resguardar informe y fotos", type="primary", use_container_width=True, disabled=not carpeta_coherente):
+    with st.spinner("Guardando el informe y verificando sus fotografías..."):
         exito, msg = guardar_resguardo_informe(datos_encabezado, secciones_dinamicas, drive_folder_input, inspector_firma, fotos_originales, esquemas_procesados)
         if exito:
             st.success(msg)
@@ -1263,6 +1300,13 @@ contenido_actual = json.dumps({"datos": datos_encabezado, "secciones": secciones
     "fotos": manifiesto_imagenes(imagenes_procesadas), "esquemas": manifiesto_imagenes(esquemas_procesados),
     "inspector": inspector_firma, "carpeta": drive_folder_input}, default=str, sort_keys=True, ensure_ascii=False)
 huella = hashlib.sha256(contenido_actual.encode("utf-8")).hexdigest()
+if fotos_originales:
+    if st.button("Preparar respaldo ZIP de fotos"):
+        st.session_state["zip_visual"] = (huella, fv.respaldo_zip(fotos_originales, imagenes_procesadas))
+    zip_actual = st.session_state.get("zip_visual")
+    if zip_actual and zip_actual[0] == huella:
+        archivo_zip = re.sub(r"[^A-Za-z0-9_-]", "_", num_informe or tag or "informe")
+        st.download_button("Descargar fotos y títulos", zip_actual[1], f"Fotos_{archivo_zip}.zip", "application/zip")
 if st.button("Preparar PDF y Word", type="primary", disabled=not carpeta_coherente):
     if not num_informe.strip() or not tag.strip() or not inspector_firma:
         st.warning("Completa número de informe, TAG y responsable antes de exportar.")
