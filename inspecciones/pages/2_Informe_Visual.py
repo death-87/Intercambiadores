@@ -1,6 +1,6 @@
 from xml.sax.saxutils import escape
 from inspecciones.importar_informe import importar_informe
-from inspecciones import fotos_visuales as fv
+from inspecciones import fotos_visuales as fv, archivo_visual
 from inspecciones.recursos import imagen_corporativa
 from inspecciones.configuracion import configuracion_google
 from inspecciones.archivos_drive import elegir_carpeta_informe
@@ -61,6 +61,8 @@ if not st.session_state.get("autenticado", False) or st.session_state.get("usuar
 
 
 def limpiar_editor():
+    for k in ("archivo_zip", "archivo_destino", "archivo_enlace", "filtro_tag_visual"):
+        st.session_state.pop(k, None)
     fv.reiniciar_carga()
     st.session_state["fotos_manuales"] = set()
     campos = {"marcas_visuales", "num_informe", "ot", "fecha", "unidad", "tag", "descripcion", "aca", "motivo", "alcance", "inspector_firma", "drive_link", "buscar_equipo", "unidad_selector", "unidad_manual", "chk_eliminar", "exportacion_visual", "informe_guardado_selector", "guardado_visual", "carpeta_imagenes_actual"}
@@ -468,7 +470,7 @@ def obtener_lista_informes_guardados():
         filas = ws.get_all_values()
         if len(filas) <= 1:
             return []
-        return [f[0].strip() for f in filas[1:] if len(f) > 0 and f[0].strip()]
+        return [(f[0].strip(), f[4].strip() if len(f) > 4 else "") for f in filas[1:] if f and f[0].strip()]
     except Exception:
         return []
 
@@ -1061,7 +1063,12 @@ if "esquemas_cargados_resguardo" not in st.session_state:
 
 # CARGAR O ELIMINAR INFORMES PREVIAMENTE RESGUARDADOS
 st.markdown("### 📂 Cargar o Eliminar Informe Resguardado")
-lista_informes_guardados = ["-- Seleccionar informe resguardado --"] + obtener_lista_informes_guardados()
+historial_visual = obtener_lista_informes_guardados()
+tags_historial = sorted({equipo for _, equipo in historial_visual if equipo})
+equipo_elegido = st.selectbox("Filtrar historial por equipo (TAG)", ["Todos los equipos"] + tags_historial, key="filtro_tag_visual")
+lista_informes_guardados = ["-- Seleccionar informe resguardado --"] + [
+    numero for numero, equipo in historial_visual if equipo_elegido == "Todos los equipos" or equipo == equipo_elegido
+]
 informe_sel = st.selectbox("Buscar por N.° de Informe Guardado:", lista_informes_guardados, key="informe_guardado_selector")
 
 col_acc1, col_acc2 = st.columns([2, 1])
@@ -1307,6 +1314,7 @@ if fotos_originales:
     if zip_actual and zip_actual[0] == huella:
         archivo_zip = re.sub(r"[^A-Za-z0-9_-]", "_", num_informe or tag or "informe")
         st.download_button("Descargar fotos y títulos", zip_actual[1], f"Fotos_{archivo_zip}.zip", "application/zip")
+st.caption("Prepara PDF y Word para archivar la carpeta por equipo o número de informe, en ZIP o en una unidad compartida de Drive.")
 if st.button("Preparar PDF y Word", type="primary", disabled=not carpeta_coherente):
     if not num_informe.strip() or not tag.strip() or not inspector_firma:
         st.warning("Completa número de informe, TAG y responsable antes de exportar.")
@@ -1325,5 +1333,7 @@ if preparado and preparado["huella"] == huella:
     col_p, col_w = st.columns(2)
     col_p.download_button("Descargar PDF", preparado["pdf"], f"INFORME_VISUAL_{nombre}.pdf", "application/pdf", use_container_width=True)
     col_w.download_button("Descargar Word", preparado["word"], f"INFORME_VISUAL_{nombre}.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", use_container_width=True)
+    archivo_visual.panel(num_informe, tag, preparado, fotos_originales, imagenes_procesadas,
+                         esquemas_procesados, conectar_google_drive_service_account, extraer_id_carpeta)
 elif preparado:
     st.info("Hay cambios posteriores a la preparación. Pulsa Preparar PDF y Word para actualizar las descargas.")
