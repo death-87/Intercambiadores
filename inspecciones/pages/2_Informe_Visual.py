@@ -1,3 +1,5 @@
+from xml.sax.saxutils import escape
+from inspecciones.importar_informe import importar_informe
 from inspecciones.recursos import imagen_corporativa
 from inspecciones.configuracion import configuracion_google
 from inspecciones.archivos_drive import elegir_carpeta_informe
@@ -565,10 +567,10 @@ def generar_pdf_plantilla_inspeccion(datos_encabezado, secciones_dinamicas, imag
     ]
 
     data_enc = [
-        [Paragraph("<b>N.º DE INFORME:</b>", cell_body), Paragraph(str(datos_encabezado['num_informe']), cell_body), Paragraph("<b>OT:</b>", cell_body), Paragraph(str(datos_encabezado['ot']), cell_body)],
-        [Paragraph("<b>FECHA:</b>", cell_body), Paragraph(datos_encabezado['fecha'].strftime("%d/%m/%Y"), cell_body), Paragraph("<b>UNIDAD:</b>", cell_body), Paragraph(str(datos_encabezado['unidad']), cell_body)],
-        [Paragraph("<b>TAG:</b>", cell_body), Paragraph(str(datos_encabezado['tag']), cell_body), Paragraph("<b>DESCRIPCIÓN:</b>", cell_body), Paragraph(str(datos_encabezado['descripcion']), cell_body)],
-        [Paragraph("<b>ACA:</b>", cell_body), Paragraph(str(datos_encabezado['aca']), cell_body), Paragraph("<b>MOTIVO:</b>", cell_body), Paragraph(str(datos_encabezado['motivo']), cell_body)],
+        [Paragraph("<b>N.º DE INFORME:</b>", cell_body), Paragraph(escape(str(datos_encabezado['num_informe'])), cell_body), Paragraph("<b>OT:</b>", cell_body), Paragraph(escape(str(datos_encabezado['ot'])), cell_body)],
+        [Paragraph("<b>FECHA:</b>", cell_body), Paragraph(datos_encabezado['fecha'].strftime("%d/%m/%Y"), cell_body), Paragraph("<b>UNIDAD:</b>", cell_body), Paragraph(escape(str(datos_encabezado['unidad'])), cell_body)],
+        [Paragraph("<b>TAG:</b>", cell_body), Paragraph(escape(str(datos_encabezado['tag'])), cell_body), Paragraph("<b>DESCRIPCIÓN:</b>", cell_body), Paragraph(escape(str(datos_encabezado['descripcion'])), cell_body)],
+        [Paragraph("<b>ACA:</b>", cell_body), Paragraph(escape(str(datos_encabezado['aca'])), cell_body), Paragraph("<b>MOTIVO:</b>", cell_body), Paragraph(escape(str(datos_encabezado['motivo'])), cell_body)],
     ]
     t_enc = Table(data_enc, colWidths=[90, 186, 90, 186])
     t_enc.setStyle(TableStyle([
@@ -580,7 +582,7 @@ def generar_pdf_plantilla_inspeccion(datos_encabezado, secciones_dinamicas, imag
     ]))
     story.append(t_enc)
 
-    data_alcance = [[Paragraph("<b>ALCANCE:</b>", cell_body), Paragraph(str(datos_encabezado['alcance']), cell_body)]]
+    data_alcance = [[Paragraph("<b>ALCANCE:</b>", cell_body), Paragraph(escape(str(datos_encabezado['alcance'])), cell_body)]]
     t_alcance = Table(data_alcance, colWidths=[90, 462])
     t_alcance.setStyle(TableStyle([
         ('GRID', (0,0), (-1,-1), 0.5, colors.HexColor('#D1D5DB')),
@@ -598,8 +600,8 @@ def generar_pdf_plantilla_inspeccion(datos_encabezado, secciones_dinamicas, imag
             for idx, sub in enumerate(subpuntos, start=1):
                 num_sub = f"{sec_num}.{idx}"
                 titulo_sub = f"{num_sub} {sub['titulo']}" if sub['titulo'] else num_sub
-                story.append(Paragraph(titulo_sub, subsec_heading_style))
-                story.append(Paragraph(sub['contenido'] if sub['contenido'] else "-", text_style))
+                story.append(Paragraph(escape(titulo_sub), subsec_heading_style))
+                story.append(Paragraph(escape(sub['contenido'] or "-").replace("\n", "<br/>"), text_style))
 
     # 5. REGISTROS FOTOGRÁFICOS
     story.append(PageBreak())
@@ -1103,6 +1105,8 @@ if btn_eliminar:
                 st.error(msg)
 
 st.markdown("---")
+
+importar_informe(LISTA_PLANTAS)
 
 # 1. ENCABEZADO E IDENTIFICACIÓN
 (num_informe, fecha, tag, aca, ot, unidad_final, descripcion, motivo, alcance) = encabezado_informe(
