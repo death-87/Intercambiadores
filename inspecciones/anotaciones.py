@@ -17,6 +17,8 @@ def validar_marcas(marcas):
     if not isinstance(marcas, list) or len(marcas) > 250:
         raise ValueError("Se admiten hasta 250 marcas por foto.")
     for marca in marcas:
+        if marca.get("giro", 0) not in (0, 1, 2, 3):
+            raise ValueError("Rotación inválida.")
         tipo = marca["tipo"]
         puntos = marca["p"]
         if tipo not in ("Flecha", "Lápiz", "Marcador", "Texto") or not re.fullmatch(r"#[0-9a-fA-F]{6}", marca["color"]):
@@ -41,14 +43,20 @@ def recuperar_capas(fotos, capas):
     for indice, (original, _) in enumerate(fotos):
         clave = clave_foto(indice, original)
         entrada = capas.get(clave)
-        if not isinstance(entrada, dict) or not entrada.get("marcas"):
+        if not isinstance(entrada, dict):
             continue
-        marcas = entrada["marcas"]
+        marcas = entrada.get("marcas", [])
+        giro = entrada.get("giro", 0)
+        if giro not in (0, 1, 2, 3):
+            continue
         try:
             validar_marcas(marcas)
         except (IndexError, KeyError, TypeError, ValueError, OverflowError):
             continue
-        resultado[clave] = {"marcas": marcas}
+        if marcas or giro:
+            resultado[clave] = {"marcas": marcas}
+            if giro:
+                resultado[clave]["giro"] = giro
     return resultado
 
 
@@ -71,7 +79,16 @@ def foto_marcada(original, marcas):
                 fuente = ImageFont.truetype("DejaVuSans.ttf", tam)
             except OSError:
                 fuente = ImageFont.load_default(size=tam)
-            dibujo.text(puntos[0], marca["texto"], fill=color, font=fuente, anchor="lt")
+            giro = marca.get("giro", 0)
+            x, y = puntos[0]
+            if giro:
+                capa = capa.rotate(90 * giro, expand=True)
+                x, y = [(x, y), (y, foto.width - x), (foto.width - x, foto.height - y),
+                        (foto.height - y, x)][giro]
+                dibujo = ImageDraw.Draw(capa)
+            dibujo.text((x, y), marca["texto"], fill=color, font=fuente, anchor="lt")
+            if giro:
+                capa = capa.rotate(-90 * giro, expand=True)
         else:
             if tipo == "Marcador":
                 color += "55"

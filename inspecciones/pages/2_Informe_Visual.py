@@ -1206,6 +1206,7 @@ st.markdown("#### 5. Registros Fotográficos y 6. Esquemas")
 
 imagenes_procesadas = []
 fotos_originales = []
+fotos_orientadas = []
 esquemas_procesados = []
 
 fv.panel_carga()
@@ -1244,14 +1245,18 @@ if st.session_state.get("imagenes_cargadas_resguardo"):
         with cols[index % 3]:
             clave = clave_foto(index, img_bytes)
             registro = st.session_state.setdefault("marcas_visuales", {}).setdefault(clave, {})
-            vista = foto_marcada(img_bytes, registro.get("marcas", []))
+            giro = registro.get("giro", 0)
+            orientada = fv.orientada(img_bytes, giro)
+            vista = foto_marcada(orientada, registro.get("marcas", []))
             st.image(vista, caption=f"Foto {index+1}", use_container_width=True)
-            boton_marcar(img_bytes, registro, f"marcar_visual_{clave}")
+            boton_marcar(orientada, registro, f"marcar_visual_{clave}")
             id_pie = f"img_resguardada_{index}"
             st.session_state.setdefault(id_pie, pie_orig)
             pie_foto = st.text_input(f"Título de foto {index+1}", key=id_pie,
                                      placeholder="Ej. M1 – Anillo perimetral")
+            fv.editar(index, clave, giro)
             fv.controles(index, len(imgs_res))
+            fotos_orientadas.append((orientada, pie_foto))
             fotos_originales.append((img_bytes, pie_foto))
             imagenes_procesadas.append((vista, pie_foto))
 
@@ -1309,7 +1314,7 @@ contenido_actual = json.dumps({"datos": datos_encabezado, "secciones": secciones
 huella = hashlib.sha256(contenido_actual.encode("utf-8")).hexdigest()
 if fotos_originales:
     if st.button("Preparar respaldo ZIP de fotos"):
-        st.session_state["zip_visual"] = (huella, fv.respaldo_zip(fotos_originales, imagenes_procesadas))
+        st.session_state["zip_visual"] = (huella, fv.respaldo_zip(fotos_orientadas, imagenes_procesadas))
     zip_actual = st.session_state.get("zip_visual")
     if zip_actual and zip_actual[0] == huella:
         archivo_zip = re.sub(r"[^A-Za-z0-9_-]", "_", num_informe or tag or "informe")
@@ -1333,7 +1338,7 @@ if preparado and preparado["huella"] == huella:
     col_p, col_w = st.columns(2)
     col_p.download_button("Descargar PDF", preparado["pdf"], f"INFORME_VISUAL_{nombre}.pdf", "application/pdf", use_container_width=True)
     col_w.download_button("Descargar Word", preparado["word"], f"INFORME_VISUAL_{nombre}.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", use_container_width=True)
-    archivo_visual.panel(num_informe, tag, preparado, fotos_originales, imagenes_procesadas,
+    archivo_visual.panel(num_informe, tag, preparado, fotos_orientadas, imagenes_procesadas,
                          esquemas_procesados, conectar_google_drive_service_account, extraer_id_carpeta)
 elif preparado:
     st.info("Hay cambios posteriores a la preparación. Pulsa Preparar PDF y Word para actualizar las descargas.")

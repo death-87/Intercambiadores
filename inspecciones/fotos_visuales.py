@@ -178,6 +178,88 @@ def cambiar(i, paso):
     organizar(orden)
 
 
+@st.cache_data(max_entries=48, ttl=600, show_spinner=False)
+def orientada(datos, giro):
+    """Parte siempre del archivo base para evitar pérdidas acumulativas."""
+    with Image.open(BytesIO(datos)) as img:
+        if not giro and img.getexif().get(274, 1) == 1:
+            return datos
+        foto = ImageOps.exif_transpose(img).convert("RGB")
+        buf = BytesIO()
+        foto.rotate(-90 * giro, expand=True).save(buf, "JPEG", quality=95)
+        return buf.getvalue()
+
+
+def girar(i, paso):
+    estado = st.session_state
+    datos = estado[FOTOS][i][0]
+    registro = estado.setdefault("marcas_visuales", {}).setdefault(clave_foto(i, datos), {})
+    previo = registro.get("giro", 0)
+    vueltas = (-previo if paso == 0 else paso) % 4
+    marcas = registro.get("marcas", [])
+    if marcas:
+        with Image.open(BytesIO(orientada(datos, previo))) as img:
+            ancho, alto = (round(n * 1000 / max(img.size)) for n in img.size)
+        for _ in range(vueltas):
+            for marca in marcas:
+                marca["p"] = [[max(0, alto-y), x] for x, y in marca["p"]]
+                if marca["tipo"] == "Texto":
+                    marca["giro"] = (marca.get("giro", 0) + 1) % 4
+            ancho, alto = alto, ancho
+    registro["giro"] = (previo + vueltas) % 4
+
+
+def reemplazar(i, clave, archivo):
+    estado = st.session_state
+    fotos = estado[FOTOS]
+    anterior, titulo = fotos[i]
+    if clave_foto(i, anterior) != clave:
+        raise ValueError("La selección cambió. Vuelve a abrir la foto.")
+    nueva = optimizar(archivo)
+    nueva_id = huella(nueva)
+    if any(huella(datos) == nueva_id for datos, _ in fotos):
+        raise ValueError("Esta foto ya está en el informe.")
+    manuales = set(estado.get("fotos_manuales", ()))
+    manuales.discard(huella(anterior))
+    if len(manuales) >= 40:
+        raise ValueError("Máximo de 40 fotos manuales por informe.")
+    manuales.add(nueva_id)
+    fotos[i] = (nueva, estado.get(f"img_resguardada_{i}", titulo))
+    estado["fotos_manuales"] = manuales
+    capas = estado.setdefault("marcas_visuales", {})
+    capas.pop(clave, None)
+    capas.pop(clave_foto(i, nueva), None)
+    estado.pop("exportacion_visual", None)
+    estado.pop("zip_visual", None)
+    estado.pop("archivo_zip", None)
+
+
+def dialogo_reemplazo(i, clave):
+    st.write(f"Foto {i+1} · Se conservan el título y la posición. La nueva imagen comienza sin marcas ni giros.")
+    archivo = st.file_uploader("Elegir nueva foto", type=["jpg", "jpeg", "png", "webp", "heic", "heif"],
+                               key=f"sustituta_{clave}")
+    if archivo:
+        try:
+            st.image(optimizar(archivo), width="stretch")
+            if st.button("Confirmar reemplazo", type="primary", key=f"confirmar_{clave}"):
+                reemplazar(i, clave, archivo)
+                st.rerun()
+        except ValueError as exc:
+            st.warning(str(exc))
+        except Exception:
+            st.error("La imagen no se pudo procesar. Prueba con otro archivo.")
+
+
+def editar(i, clave, giro):
+    izq, der, original = st.columns([1, 1, 2])
+    izq.button("↶", key=f"izq_{i}", help="Girar 90° a la izquierda", on_click=girar, args=(i, -1))
+    der.button("↷", key=f"der_{i}", help="Girar 90° a la derecha", on_click=girar, args=(i, 1))
+    original.button("Restaurar", key=f"restaurar_{i}", disabled=not giro,
+                    help="Volver a la orientación inicial", on_click=girar, args=(i, 0))
+    with st.expander("Reemplazar foto"):
+        dialogo_reemplazo(i, clave)
+
+
 def controles(i, cantidad):
     a, b, c = st.columns([1, 1, 2])
     a.button("←", key=f"antes_{i}", disabled=i == 0, help="Mover antes", on_click=cambiar, args=(i, -1))
