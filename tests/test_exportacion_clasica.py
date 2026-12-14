@@ -81,10 +81,15 @@ class ExportacionClasica(unittest.TestCase):
         self.assertEqual(tabla.cell(8, 0).text, "Primer texto.")
         self.assertFalse(tabla.cell(8, 0).paragraphs[0].paragraph_format.keep_with_next)
         for fila in tabla.rows[5:10]:
-            self.assertEqual(fila._tr.xpath("./w:trPr/w:cantSplit/@w:val"), ["0"])
+            self.assertEqual(fila._tr.xpath("./w:trPr/w:cantSplit/@w:val"),
+                             ["0" if len(fila.cells[0].text) > 1200 else "1"])
             self.assertFalse(fila.cells[0].paragraphs[0].paragraph_format.page_break_before)
-        self.assertEqual(tabla.rows[5]._tr.xpath(".//w:tcBorders/w:bottom/@w:val"), ["nil"])
-        self.assertEqual(tabla.rows[6]._tr.xpath(".//w:tcBorders/w:top/@w:val"), ["nil"])
+        self.assertFalse(tabla.rows[5]._tr.xpath(".//w:tcBorders/w:bottom"))
+        self.assertFalse(tabla.rows[6]._tr.xpath(".//w:tcBorders/w:top"))
+        marco = "./w:tblPr/w:tblBorders/"
+        self.assertEqual(tabla._tbl.xpath(marco + "w:top/@w:sz"), ["24"])
+        self.assertEqual(tabla._tbl.xpath(marco + "w:bottom/@w:sz"), ["4"])
+        self.assertEqual(tabla._tbl.xpath(marco + "w:insideH/@w:val"), ["nil"])
         self.assertIn("1. Antecedentes:", PdfReader(BytesIO(datos["pdf"])).pages[0].extract_text())
 
     def test_linea_libre_despues_de_titulo_y_subpuntos(self):

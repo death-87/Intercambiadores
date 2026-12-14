@@ -126,6 +126,17 @@ def word(d, secciones, fotos, laminas, inspector, firmas):
     for fila in modelos:
         tabla.remove(fila)
     plantilla = deepcopy(tabla)
+    # El borde exterior pertenece a la tabla. Word lo repite en los cortes entre filas.
+    marco = OxmlElement("w:tblBorders")
+    for lado, tipo, grosor, color in [
+        ("top", "single", "24", AZUL[1:]), ("bottom", "single", "4", "000000"),
+        ("insideH", "nil", "0", "auto")
+    ]:
+        linea = OxmlElement("w:" + lado)
+        for k, v in (("val", tipo), ("sz", grosor), ("color", color)):
+            linea.set(qn("w:" + k), v)
+        marco.append(linea)
+    tabla.tblPr.insert_element_before(marco, "w:tblCellMar")
     doc._element.body.insert(0, tabla)
 
     def agregar(indice):
@@ -166,17 +177,20 @@ def word(d, secciones, fotos, laminas, inspector, firmas):
             celda.vertical_alignment = 0
             fila = tabla.tr_lst[-1]
             dividir = OxmlElement("w:cantSplit")
-            dividir.set(qn("w:val"), "0")
+            # Preferir cortes entre filas para conservar el marco. Permitir que
+            # los textos extensos fluyan sin desplazar el inicio de la seccion.
+            dividir.set(qn("w:val"), "1" if len(fuerte) + len(texto) <= 1200 else "0")
             fila.get_or_add_trPr().append(dividir)
             bordes = celda._tc.tcPr.find(qn("w:tcBorders"))
             for lado, interno in (("top", indice > 0), ("bottom", indice < len(lineas)-1)):
                 if interno:
                     borde = bordes.find(qn("w:" + lado))
-                    if borde is None:
-                        borde = OxmlElement("w:" + lado)
-                        bordes.append(borde)
-                    borde.attrib.clear()
-                    borde.set(qn("w:val"), "nil")
+                    if borde is not None:
+                        bordes.remove(borde)
+            if indice == len(lineas)-1 and n == 4:
+                inferior = bordes.find(qn("w:bottom"))
+                if inferior is not None:
+                    bordes.remove(inferior)
             p = celda.paragraphs[0]
             escribir(p, fuerte, texto, 3)
             fmt = p.paragraph_format
@@ -276,6 +290,14 @@ def pdf(d, secciones, fotos, laminas, inspector, firmas):
             return Spacer(1,13)
         return Paragraph(("<b>" + escape(str(fuerte)) + "</b>" + escape(str(texto))).replace("\n", "<br/>"), estilo)
 
+    class TablaContinua(Table):
+        def split(self, availWidth, availHeight):
+            partes = super().split(availWidth, availHeight)
+            if len(partes) > 1:
+                partes[0].setStyle([("LINEBELOW", (0,-1), (-1,-1), .5, "black")])
+                partes[1].setStyle([("LINEABOVE", (0,0), (-1,0), 3, AZUL)])
+            return partes
+
     def tabla(filas, anchos, extra=(), dividir=False, azul=False):
         estilo = [("GRID", (0,0), (-1,-1), .5, "black"),
                   ("VALIGN", (0,0), (-1,-1), "MIDDLE"),
@@ -285,7 +307,8 @@ def pdf(d, secciones, fotos, laminas, inspector, firmas):
                   ("BOTTOMPADDING", (0,0), (-1,-1), 1.5)]
         if azul:
             estilo.append(("LINEBELOW", (0,-1), (-1,-1), 3, AZUL))
-        elementos.append(Table(filas, colWidths=anchos, style=estilo+list(extra), splitInRow=int(dividir)))
+        clase = TablaContinua if dividir else Table
+        elementos.append(clase(filas, colWidths=anchos, style=estilo+list(extra), splitInRow=int(dividir)))
 
     # Tomar los anchos de las mismas celdas del modelo de Word.
     ns = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
