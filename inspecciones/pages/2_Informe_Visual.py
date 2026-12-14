@@ -649,6 +649,7 @@ def generar_pdf_plantilla_inspeccion(datos_encabezado, secciones_dinamicas, imag
                 story.append(Paragraph(escape(titulo_sub), subsec_heading_style))
                 story.append(Paragraph(escape(sub['contenido'] or "-").replace("\n", "<br/>"), text_style))
 
+    extra_firmas = firmas_iv.extra(datos_encabezado.get("responsables", {}), firmas)
     # 5. REGISTROS FOTOGRÁFICOS
     story.append(PageBreak())
     story.append(Paragraph("5. REGISTROS FOTOGRÁFICOS", sec_heading_style))
@@ -666,6 +667,9 @@ def generar_pdf_plantilla_inspeccion(datos_encabezado, secciones_dinamicas, imag
             ultima = (len(imagenes_procesadas) - 1) // 6 == i // 6
             con_firmas = ultima and not esquemas_procesados and len(imagenes_procesadas) % 6 in (0, 5)
             alto_foto = (5.65 if con_firmas else 7) * cm
+            if ultima and not esquemas_procesados:
+                filas_foto = ((len(imagenes_procesadas) - 1) % 6) // 2 + 1
+                alto_foto = min(alto_foto, (480 - extra_firmas) / filas_foto)
             img_obj1 = RLImage(BytesIO(img_bytes1), width=9.33*cm, height=alto_foto, kind="proportional")
             cell1 = [img_obj1, Paragraph(f"<font size=8><b>{titulo_pdf(i+1, label1)}</b></font>", cell_body)]
             row_cells.append(cell1)
@@ -696,7 +700,7 @@ def generar_pdf_plantilla_inspeccion(datos_encabezado, secciones_dinamicas, imag
         story.append(Paragraph("6. ESQUEMA DE EQUIPO", sec_heading_style))
         story.append(Spacer(1, 6))
 
-        reserva = 220 if pagina == len(hojas_esq) and inspector_firma else 85
+        reserva = 220 + extra_firmas if pagina == len(hojas_esq) and inspector_firma else 85
         story.append(de.tabla_pdf(filas, doc.width - 12, doc.height - reserva, cell_body))
 
 
@@ -711,6 +715,7 @@ def generar_pdf_plantilla_inspeccion(datos_encabezado, secciones_dinamicas, imag
 
 def generar_word_plantilla_inspeccion(datos_encabezado, secciones_dinamicas, imagenes_procesadas, esquemas_procesados, inspector_firma, firmas=(None, None, None)):
     doc = Document()
+    extra_firmas = firmas_iv.extra(datos_encabezado.get("responsables", {}), firmas)
 
     # Configuración de fuente base por defecto: Calibri 11pt
     style_normal = doc.styles['Normal']
@@ -939,6 +944,9 @@ def generar_word_plantilla_inspeccion(datos_encabezado, secciones_dinamicas, ima
             bloque_fotos = imagenes_procesadas[i:i+6]
             compacto = not esquemas_procesados and i+6 >= len(imagenes_procesadas) and len(bloque_fotos) >= 5
             alto_foto = 2.08 if compacto else 2.45
+            if not esquemas_procesados and i+6 >= len(imagenes_procesadas):
+                filas_foto = (len(bloque_fotos) + 1) // 2
+                alto_foto = min(alto_foto, (6.24 - extra_firmas / 72) / filas_foto)
             img_table = doc.add_table(rows=0, cols=2)
             img_table.alignment = WD_TABLE_ALIGNMENT.CENTER
 
@@ -1009,7 +1017,7 @@ def generar_word_plantilla_inspeccion(datos_encabezado, secciones_dinamicas, ima
         r_sec6.font.size = Pt(12)
         r_sec6.font.color.rgb = RGBColor(0x1E, 0x3A, 0x8A)
 
-        alto = 6.6 if pagina == len(hojas_esq) and inspector_firma else 8.0
+        alto = 6.6 - extra_firmas / 72 if pagina == len(hojas_esq) and inspector_firma else 8.0
         de.tabla_word(doc, filas, alto, insertar_imagen_word)
 
     if inspector_firma:
