@@ -1,28 +1,45 @@
 <!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
-*{box-sizing:border-box}body{margin:0;font:15px system-ui;color:#182535;background:#fff}nav{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:5px}select,input,button{min-height:38px;font:inherit;border:1px solid #adb8c3;border-radius:6px;background:white;padding:4px}input[type=color]{width:40px}#texto{width:min(100%,270px)}#guardar{background:#16569a;color:white;margin-left:auto;padding:4px 12px}canvas{display:block;max-width:100%;max-height:56vh;width:auto;height:auto;margin:auto;touch-action:none;background:#edf1f4}#zona{background:#eef1f3}small{display:block;margin:4px}
+*{box-sizing:border-box}body{margin:0;font:15px system-ui;color:#182535;background:#fff}nav{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:5px}select,input,button{min-height:38px;font:inherit;border:1px solid #adb8c3;border-radius:6px;background:white;padding:4px}input[type=color]{width:40px}#texto{width:min(100%,270px)}#guardar{background:#16569a;color:white;margin-left:auto;padding:4px 12px}canvas{display:block;max-width:100%;max-height:56vh;width:auto;height:auto;margin:auto;touch-action:none;background:#edf1f4}#zona{background:#eef1f3}button:not(:disabled),select{cursor:pointer}button:disabled{opacity:.55}#goma[aria-pressed=true]{background:#dbeafe;border-color:#16569a}small{display:block;margin:4px}
 </style>
 <nav><select id="herr" aria-label="Herramienta"><option>Flecha</option><option>Círculo</option><option>Lápiz</option><option>Marcador</option><option>Texto</option><option>Mover</option><option>Goma</option></select>
 <input id="color" type="color" value="#e02e26" aria-label="Color">
 <select id="grosor" aria-label="Grosor"><option value="3">Fino</option><option value="6" selected>Medio</option><option value="10">Grueso</option></select>
-<button id="undo" disabled>Deshacer</button><button id="guardar" disabled>Guardar marcas</button>
+<button id="goma" aria-pressed="false">Goma</button>
+<button id="undo" disabled>Deshacer</button><button id="redo" disabled>Rehacer</button>
+<button id="limpiar" disabled>Borrar todas las marcas</button><button id="guardar" disabled>Guardar marcas</button>
 <input hidden id="texto" maxlength="160" placeholder="Escribe tu anotación" aria-label="Texto de la marca"></nav>
 <small id="ayuda" aria-live="polite"></small><div id="zona"><canvas id="lienzo" aria-label="Foto para anotar"></canvas></div>
 <script>
 const el=id=>document.getElementById(id);
 const canvas=el('lienzo'), ctx=canvas.getContext('2d'), img=new Image();
-let marcas=[], historial=[], gesto=null, escala=1, listo=false;
+let marcas=[], historial=[], futuros=[], gesto=null, escala=1, listo=false;
 const send=(type,data={})=>parent.postMessage({isStreamlitMessage:true,type:'streamlit:'+type,...data},'*');
 const consejos={Círculo:"Arrastra de una esquina a otra para rodear el detalle.",Flecha:'Arrastra hacia el detalle que quieres señalar.',Lápiz:'Dibuja sobre la foto.',Marcador:'Desliza para resaltar una zona.',Texto:'Escribe y toca la foto. Para corregir un texto, tócalo primero.',Mover:'Arrastra una marca para moverla.',Goma:'Toca la marca que quieres borrar.'};
 let textoActivo=null;
-function herramienta(){textoActivo=null;el('texto').hidden=el('herr').value!=='Texto';el('ayuda').textContent=consejos[el('herr').value];altura()}
+function herramienta(){textoActivo=null;el('goma').setAttribute('aria-pressed',el('herr').value==='Goma');el('texto').hidden=el('herr').value!=='Texto';el('ayuda').textContent=consejos[el('herr').value];altura()}
 function altura(){send('setFrameHeight',{height:document.body.scrollHeight+2})}
 el('herr').onchange=herramienta;
+el('goma').onclick=()=>{el('herr').value=el('herr').value==='Goma'?'Flecha':'Goma';herramienta()};
 function copia(){return JSON.stringify(marcas)}
-function recordar(antes){if(antes===copia())return;historial.push(antes);if(historial.length>35)historial.shift();el('undo').disabled=false}
-el('undo').onclick=()=>{if(historial.length){marcas=JSON.parse(historial.pop());textoActivo=null;el('undo').disabled=!historial.length;pintar()}};
-el('guardar').onclick=()=>{if(textoActivo!==null)aplicarTexto();send('setComponentValue',{value:marcas,dataType:'json'})};
+function recordar(antes){
+ if(antes===copia())return;
+ historial.push(antes);if(historial.length>35)historial.shift();futuros.length=0;
+}
+function restaurar(origen,destino){
+ if(gesto||!origen.length)return;
+ destino.push(copia());marcas=JSON.parse(origen.pop());textoActivo=null;pintar();
+}
+el('undo').onclick=()=>restaurar(historial,futuros);
+el('redo').onclick=()=>restaurar(futuros,historial);
+el('limpiar').onclick=()=>{
+ if(gesto||!marcas.length)return;
+ const antes=copia();textoActivo=null;marcas=[];recordar(antes);pintar();
+};
+el('guardar').onclick=()=>{if(gesto)return;if(textoActivo!==null)aplicarTexto();send('setComponentValue',{value:marcas,dataType:'json'})};
 function pintar(){
+ el('undo').disabled=!historial.length;el('redo').disabled=!futuros.length;
+ el('limpiar').disabled=!marcas.length;
  ctx.setTransform(1,0,0,1,0,0);ctx.drawImage(img,0,0,canvas.width,canvas.height);ctx.scale(escala,escala);
  for(const m of marcas){
   const [x,y]=m.p[0], [u,v]=m.p.at(-1);
@@ -76,7 +93,7 @@ canvas.onpointermove=e=>{
  else if(m.p.length<10000&&Math.hypot(p[0]-m.p.at(-1)[0],p[1]-m.p.at(-1)[1])>=2)m.p.push(p);
  pintar();
 };
-canvas.onpointerup=e=>{if(gesto?.id===e.pointerId){canvas.onpointermove(e);recordar(gesto.antes);gesto=null}};
+canvas.onpointerup=e=>{if(gesto?.id===e.pointerId){canvas.onpointermove(e);recordar(gesto.antes);gesto=null;pintar()}};
 canvas.onpointercancel=e=>{if(gesto?.id===e.pointerId){marcas=JSON.parse(gesto.antes);gesto=null;pintar()}};
 window.addEventListener('message',e=>{
  if(e.source!==parent||e.data.type!=='streamlit:render'||img.src)return;

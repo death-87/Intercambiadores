@@ -567,8 +567,6 @@ def eliminar_informe_guardado(num_informe_sel):
 
 def dibujar_plantilla_pdf(canvas, doc):
     canvas.saveState()
-    canvas.setFillColor(colors.HexColor("#f8faf6"))
-    canvas.rect(0, 0, letter[0], letter[1], fill=1, stroke=0)
 
     logo_bytes = obtener_bytes_imagen(URL_LOGO_GITHUB)
     if logo_bytes:
@@ -1238,6 +1236,7 @@ if st.button("📥 CARGAR ARCHIVOS DESDE GOOGLE DRIVE", use_container_width=True
 # Despliegue de Fotografías Normales
 if st.session_state.get("imagenes_cargadas_resguardo"):
     st.markdown("##### Fotografías del informe")
+    st.caption("Usa Editar foto y marcas para señalar hallazgos, escribir o borrar anotaciones. La foto original se conserva.")
     imgs_res = st.session_state["imagenes_cargadas_resguardo"]
 
     cols = st.columns(3)
@@ -1249,7 +1248,7 @@ if st.session_state.get("imagenes_cargadas_resguardo"):
             orientada = fv.orientada(img_bytes, giro)
             vista = foto_marcada(orientada, registro.get("marcas", []))
             st.image(vista, caption=f"Foto {index+1}", use_container_width=True)
-            boton_marcar(orientada, registro, f"marcar_visual_{clave}")
+            boton_marcar(orientada, registro, f"marcar_visual_{clave}", "✏️ Editar foto y marcas")
             id_pie = f"img_resguardada_{index}"
             st.session_state.setdefault(id_pie, pie_orig)
             pie_foto = st.text_input(f"Título de foto {index+1}", key=id_pie,
