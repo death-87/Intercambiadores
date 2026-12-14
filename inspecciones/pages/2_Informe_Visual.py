@@ -5,7 +5,7 @@ from inspecciones.recursos import imagen_corporativa
 from inspecciones.configuracion import configuracion_google
 from inspecciones.archivos_drive import elegir_carpeta_informe
 from inspecciones.encabezado import encabezado_informe
-from inspecciones import esquemas_visuales as ev
+from inspecciones import esquemas_visuales as ev, firmas_visuales as firmas_iv
 from inspecciones.anotaciones import boton_marcar, clave_foto, foto_marcada, recuperar_capas
 import io
 import re
@@ -62,6 +62,7 @@ if not st.session_state.get("autenticado", False) or st.session_state.get("usuar
 
 
 def limpiar_editor():
+    firmas_iv.cargar()
     for k in ("archivo_zip", "archivo_destino", "archivo_enlace", "filtro_tag_visual"):
         st.session_state.pop(k, None)
     fv.reiniciar_carga()
@@ -413,6 +414,7 @@ def guardar_resguardo_informe(datos_encabezado, secciones_dinamicas, drive_link,
         filas = ws.get_all_values()
         secciones_serializables = {str(k): v for k, v in secciones_dinamicas.items()}
         secciones_serializables["_media"] = {"fotos": manifiesto_imagenes(fotos), "esquemas": manifiesto_imagenes(esquemas)}
+        secciones_serializables["_media"]["responsables"] = datos_encabezado.get("responsables", {})
         ids_manuales = set(st.session_state.get("fotos_manuales", ()))
         for item in secciones_serializables["_media"]["fotos"]:
             if item["sha256"] in ids_manuales:
@@ -528,6 +530,7 @@ def cargar_datos_informe(num_informe_sel):
                     "marcas_visuales": recuperar_capas(imgs_recuperadas, media.get("marcas")),
                     "esquemas_manuales": ids_esquemas,
                     "capas_esquemas": recuperar_capas(esquemas_recuperados, media.get("capas_esquemas")),
+                    "responsables": media.get("responsables", {}),
                     "fotos_manuales": manuales,
                     "imagenes_procesadas": imgs_recuperadas,
                     "esquemas_procesados": esquemas_recuperados
@@ -585,7 +588,7 @@ def dibujar_plantilla_pdf(canvas, doc):
     canvas.restoreState()
 
 
-def generar_pdf_plantilla_inspeccion(datos_encabezado, secciones_dinamicas, imagenes_procesadas, esquemas_procesados, inspector_firma):
+def generar_pdf_plantilla_inspeccion(datos_encabezado, secciones_dinamicas, imagenes_procesadas, esquemas_procesados, inspector_firma, firmas=(None, None, None)):
     buffer = BytesIO()
     doc = SimpleDocTemplate(
         buffer,
@@ -602,7 +605,6 @@ def generar_pdf_plantilla_inspeccion(datos_encabezado, secciones_dinamicas, imag
     subsec_heading_style = ParagraphStyle('SubSecHeader', parent=styles['Heading3'], fontSize=9.5, leading=11, textColor=colors.HexColor('#619b40'), fontName='Helvetica-Bold', spaceBefore=4, spaceAfter=2, keepWithNext=True)
     text_style = ParagraphStyle('TextStyle', parent=styles['Normal'], fontSize=8.5, leading=11, textColor=colors.HexColor('#1F2937'), spaceAfter=6)
     cell_body = ParagraphStyle('CB', parent=styles['Normal'], fontSize=8, leading=10, textColor=colors.HexColor('#1F2937'), spaceBefore=0, spaceAfter=0)
-    firma_style = ParagraphStyle('FirmaStyle', parent=styles['Normal'], fontSize=9, leading=12, textColor=colors.HexColor('#1E3A8A'), fontName='Helvetica-Bold', alignment=2)
 
     story = [
         Paragraph("INFORME DE INSPECCIÓN VISUAL", title_style),
@@ -660,13 +662,16 @@ def generar_pdf_plantilla_inspeccion(datos_encabezado, secciones_dinamicas, imag
 
             row_cells = []
             img_bytes1, label1 = imagenes_procesadas[i]
-            img_obj1 = RLImage(BytesIO(img_bytes1), width=9.33*cm, height=7.0*cm, kind="proportional")
+            ultima = (len(imagenes_procesadas) - 1) // 6 == i // 6
+            con_firmas = ultima and not esquemas_procesados and len(imagenes_procesadas) % 6 in (0, 5)
+            alto_foto = (5.65 if con_firmas else 7) * cm
+            img_obj1 = RLImage(BytesIO(img_bytes1), width=9.33*cm, height=alto_foto, kind="proportional")
             cell1 = [img_obj1, Paragraph(f"<font size=8><b>{titulo_pdf(i+1, label1)}</b></font>", cell_body)]
             row_cells.append(cell1)
 
             if i + 1 < len(imagenes_procesadas):
                 img_bytes2, label2 = imagenes_procesadas[i+1]
-                img_obj2 = RLImage(BytesIO(img_bytes2), width=9.33*cm, height=7.0*cm, kind="proportional")
+                img_obj2 = RLImage(BytesIO(img_bytes2), width=9.33*cm, height=alto_foto, kind="proportional")
                 cell2 = [img_obj2, Paragraph(f"<font size=8><b>{titulo_pdf(i+2, label2)}</b></font>", cell_body)]
                 row_cells.append(cell2)
             else:
@@ -698,7 +703,7 @@ def generar_pdf_plantilla_inspeccion(datos_encabezado, secciones_dinamicas, imag
             pie = Paragraph(f"<b>Esquema {idx} · {escape(label_esq)}</b>" if label_esq else f"Esquema {idx}", cell_body)
             ancho = doc.width - 24
             alto_pie = pie.wrap(ancho, doc.height)[1]
-            img_esq = RLImage(BytesIO(esq_bytes), width=ancho, height=max(80, doc.height - alto_pie - 115),
+            img_esq = RLImage(BytesIO(esq_bytes), width=ancho, height=max(80, doc.height - alto_pie - (212 if idx == len(esquemas_procesados) else 85)),
                               kind="proportional")
             t_esq = Table([[img_esq], [pie]], colWidths=[ancho+12])
 
@@ -712,14 +717,14 @@ def generar_pdf_plantilla_inspeccion(datos_encabezado, secciones_dinamicas, imag
 
     story.append(Spacer(1, 6))
     if inspector_firma:
-        story.append(Paragraph(f"<b>Elaborado por:</b> {inspector_firma}", firma_style))
+        story.append(firmas_iv.tabla_pdf(inspector_firma, datos_encabezado.get("responsables", {}), firmas))
 
     doc.build(story, onFirstPage=dibujar_plantilla_pdf, onLaterPages=dibujar_plantilla_pdf)
     buffer.seek(0)
     return buffer
 
 
-def generar_word_plantilla_inspeccion(datos_encabezado, secciones_dinamicas, imagenes_procesadas, esquemas_procesados, inspector_firma):
+def generar_word_plantilla_inspeccion(datos_encabezado, secciones_dinamicas, imagenes_procesadas, esquemas_procesados, inspector_firma, firmas=(None, None, None)):
     doc = Document()
 
     # Configuración de fuente base por defecto: Calibri 11pt
@@ -947,6 +952,8 @@ def generar_word_plantilla_inspeccion(datos_encabezado, secciones_dinamicas, ima
                 r_sec5_cont.font.color.rgb = RGBColor(0x1E, 0x3A, 0x8A)
 
             bloque_fotos = imagenes_procesadas[i:i+6]
+            compacto = not esquemas_procesados and i+6 >= len(imagenes_procesadas) and len(bloque_fotos) >= 5
+            alto_foto = 2.08 if compacto else 2.45
             img_table = doc.add_table(rows=0, cols=2)
             img_table.alignment = WD_TABLE_ALIGNMENT.CENTER
 
@@ -966,7 +973,7 @@ def generar_word_plantilla_inspeccion(datos_encabezado, secciones_dinamicas, ima
                 p1.alignment = WD_ALIGN_PARAGRAPH.CENTER
                 p1.paragraph_format.space_before = Pt(0)
                 p1.paragraph_format.space_after = Pt(0)
-                insertar_imagen_word(p1, img_data1, 3.25, 2.45)
+                insertar_imagen_word(p1, img_data1, 3.25, alto_foto)
 
                 p1_sub = row_cells[0].add_paragraph()
                 p1_sub.alignment = WD_ALIGN_PARAGRAPH.CENTER
@@ -990,7 +997,7 @@ def generar_word_plantilla_inspeccion(datos_encabezado, secciones_dinamicas, ima
                     p2.alignment = WD_ALIGN_PARAGRAPH.CENTER
                     p2.paragraph_format.space_before = Pt(0)
                     p2.paragraph_format.space_after = Pt(0)
-                    insertar_imagen_word(p2, img_data2, 3.25, 2.45)
+                    insertar_imagen_word(p2, img_data2, 3.25, alto_foto)
 
                     p2_sub = row_cells[1].add_paragraph()
                     p2_sub.alignment = WD_ALIGN_PARAGRAPH.CENTER
@@ -1025,7 +1032,7 @@ def generar_word_plantilla_inspeccion(datos_encabezado, secciones_dinamicas, ima
             p_esq.alignment = WD_ALIGN_PARAGRAPH.CENTER
             p_esq.paragraph_format.space_before = Pt(0)
             p_esq.paragraph_format.space_after = Pt(2)
-            insertar_imagen_word(p_esq, esq_data, 6.7, 8.0)
+            insertar_imagen_word(p_esq, esq_data, 6.7, 6.95 if idx == len(esquemas_procesados) else 8.0)
 
             p_esq_sub = doc.add_paragraph()
             p_esq_sub.alignment = WD_ALIGN_PARAGRAPH.CENTER
@@ -1037,15 +1044,7 @@ def generar_word_plantilla_inspeccion(datos_encabezado, secciones_dinamicas, ima
             r_esq_sub.font.size = Pt(11)
 
     if inspector_firma:
-        p_firma = doc.add_paragraph()
-        p_firma.alignment = WD_ALIGN_PARAGRAPH.RIGHT
-        p_firma.paragraph_format.space_before = Pt(6)
-        p_firma.paragraph_format.space_after = Pt(0)
-        p_run = p_firma.add_run(f"\nElaborado por: {inspector_firma}")
-        p_run.font.name = "Calibri"
-        p_run.font.bold = True
-        p_run.font.size = Pt(11)
-        p_run.font.color.rgb = RGBColor(0x1E, 0x3A, 0x8A)
+        firmas_iv.tabla_word(doc, inspector_firma, datos_encabezado.get("responsables", {}), firmas)
 
     buffer = BytesIO()
     doc.save(buffer)
@@ -1112,6 +1111,7 @@ if btn_cargar:
         if datos_cargados:
             limpiar_leyendas()
             fv.reiniciar_carga()
+            firmas_iv.cargar(datos_cargados.get("responsables"))
             ev.reiniciar()
             st.session_state["esquemas_manuales"] = datos_cargados["esquemas_manuales"]
             st.session_state["capas_esquemas"] = datos_cargados["capas_esquemas"]
@@ -1293,12 +1293,14 @@ esquemas_originales, esquemas_procesados = ev.panel()
 
 # RESPONSABLE DEL INFORME
 st.markdown("---")
-st.markdown("#### Responsable del Informe")
+st.markdown("#### Responsables y firmas")
 val_insp = st.session_state.get('inspector_firma', '')
 idx_insp = LISTA_INSPECTORES.index(val_insp) + 1 if val_insp in LISTA_INSPECTORES else 0
 inspector_firma = st.selectbox("👷‍♂️ Elaborado por:", [""] + LISTA_INSPECTORES, index=idx_insp, key='inspector_firma')
 
+responsables_iv, firmas_adjuntas = firmas_iv.panel(inspector_firma, num_informe, tag)
 datos_encabezado = {
+    "responsables": responsables_iv,
     'num_informe': num_informe,
     'ot': ot,
     'fecha': fecha,
@@ -1330,6 +1332,7 @@ st.markdown("#### Exportar Informe Final")
 
 contenido_actual = json.dumps({"datos": datos_encabezado, "secciones": secciones_dinamicas,
     "fotos": manifiesto_imagenes(imagenes_procesadas), "esquemas": manifiesto_imagenes(esquemas_procesados),
+    "firmas": [fv.huella(b) if b else "" for b in firmas_adjuntas],
     "inspector": inspector_firma, "carpeta": drive_folder_input}, default=str, sort_keys=True, ensure_ascii=False)
 huella = hashlib.sha256(contenido_actual.encode("utf-8")).hexdigest()
 if fotos_originales:
@@ -1346,8 +1349,8 @@ if st.button("Preparar PDF y Word", type="primary", disabled=not carpeta_coheren
     else:
         try:
             with st.spinner("Preparando documentos..."):
-                pdf = generar_pdf_plantilla_inspeccion(datos_encabezado, secciones_dinamicas, imagenes_procesadas, esquemas_procesados, inspector_firma).getvalue()
-                word = generar_word_plantilla_inspeccion(datos_encabezado, secciones_dinamicas, imagenes_procesadas, esquemas_procesados, inspector_firma).getvalue()
+                pdf = generar_pdf_plantilla_inspeccion(datos_encabezado, secciones_dinamicas, imagenes_procesadas, esquemas_procesados, inspector_firma, firmas_adjuntas).getvalue()
+                word = generar_word_plantilla_inspeccion(datos_encabezado, secciones_dinamicas, imagenes_procesadas, esquemas_procesados, inspector_firma, firmas_adjuntas).getvalue()
             st.session_state["exportacion_visual"] = {"huella": huella, "pdf": pdf, "word": word}
         except Exception as exc:
             st.error(f"No se pudieron preparar los documentos: {exc}")
