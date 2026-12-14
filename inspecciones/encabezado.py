@@ -28,7 +28,7 @@ def encabezado_informe(df_equipos, plantas, estado, clave=str):
 
         with st.container(horizontal=True, gap="small"):
             numero = st.text_input("N.º de informe", key=clave("num_informe"), placeholder="IV-2026-001", width=140)
-            fecha = st.date_input("Fecha de inspección", key=clave("fecha"), value=date.today(), format="DD-MM-YYYY", width=142)
+            fecha = st.date_input("FECHA INSPECCIÓN", key=clave("fecha"), value=date.today(), format="DD-MM-YYYY", width=165)
             tag = st.text_input("TAG", key=clave("tag"), placeholder="C-1302", width=120)
             aca = st.text_input("ACA", key=clave("aca"), placeholder="ACA-2026", width=118)
             ot = st.text_input("OT", key=clave("ot"), placeholder="45001234", width=124)

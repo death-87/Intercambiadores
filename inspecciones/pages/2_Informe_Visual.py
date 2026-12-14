@@ -616,7 +616,7 @@ def generar_pdf_plantilla_inspeccion(datos_encabezado, secciones_dinamicas, imag
 
     data_enc = [
         [Paragraph("<b>N.º DE INFORME:</b>", cell_body), Paragraph(escape(str(datos_encabezado['num_informe'])), cell_body), Paragraph("<b>OT:</b>", cell_body), Paragraph(escape(str(datos_encabezado['ot'])), cell_body)],
-        [Paragraph("<b>FECHA:</b>", cell_body), Paragraph(datos_encabezado['fecha'].strftime("%d/%m/%Y"), cell_body), Paragraph("<b>UNIDAD:</b>", cell_body), Paragraph(escape(str(datos_encabezado['unidad'])), cell_body)],
+        [Paragraph("<b>FECHA INSPECCIÓN:</b>", cell_body), Paragraph(datos_encabezado['fecha'].strftime("%d/%m/%Y"), cell_body), Paragraph("<b>UNIDAD:</b>", cell_body), Paragraph(escape(str(datos_encabezado['unidad'])), cell_body)],
         [Paragraph("<b>FECHA ENVÍO:</b>", cell_body), Paragraph(datos_encabezado["envio"]["fecha_envio"], cell_body),
          Paragraph("<b>REVISIÓN:</b>", cell_body), Paragraph(str(datos_encabezado["envio"]["revision_informe"]), cell_body)],
         [Paragraph("<b>TAG:</b>", cell_body), Paragraph(escape(str(datos_encabezado['tag'])), cell_body), Paragraph("<b>DESCRIPCIÓN:</b>", cell_body), Paragraph(escape(str(datos_encabezado['descripcion'])), cell_body)],
@@ -819,7 +819,7 @@ def generar_word_plantilla_inspeccion(datos_encabezado, secciones_dinamicas, ima
 
     fields = [
         ("N.º DE INFORME:", datos_encabezado['num_informe'], "OT:", datos_encabezado['ot']),
-        ("FECHA:", datos_encabezado['fecha'].strftime("%d/%m/%Y"), "UNIDAD:", datos_encabezado['unidad']),
+        ("FECHA INSPECCIÓN:", datos_encabezado['fecha'].strftime("%d/%m/%Y"), "UNIDAD:", datos_encabezado['unidad']),
         ("FECHA ENVÍO:", datos_encabezado["envio"]["fecha_envio"], "REVISIÓN:", str(datos_encabezado["envio"]["revision_informe"])),
         ("TAG:", datos_encabezado['tag'], "DESCRIPCIÓN:", datos_encabezado['descripcion']),
         ("ACA:", datos_encabezado['aca'], "MOTIVO:", datos_encabezado['motivo']),
