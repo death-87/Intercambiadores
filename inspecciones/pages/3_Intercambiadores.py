@@ -1,3 +1,4 @@
+from inspecciones import exportacion
 from inspecciones.recursos import imagen_corporativa
 from inspecciones.configuracion import configuracion_google
 from inspecciones.archivos_drive import elegir_carpeta_informe
@@ -1457,7 +1458,8 @@ if st.button("💾 RESGUARDAR INFORME EN GOOGLE SHEETS", type="primary", use_con
 st.markdown("---")
 st.markdown("#### Exportar Informe Final")
 
-contenido_actual = json.dumps({"datos": datos_encabezado, "secciones": secciones_dinamicas,
+modo_exportacion, sigla_archivo = exportacion.opciones("INTERCAMBIADORES_DEV")
+contenido_actual = json.dumps({"formato": modo_exportacion, "sigla": sigla_archivo, "datos": datos_encabezado, "secciones": secciones_dinamicas,
     "fotos": manifiesto_imagenes(imagenes_procesadas), "esquemas": manifiesto_imagenes(esquemas_procesados),
     "inspector": inspector_firma, "carpeta": drive_folder_input}, default=str, sort_keys=True, ensure_ascii=False)
 huella = hashlib.sha256(contenido_actual.encode("utf-8")).hexdigest()
@@ -1468,17 +1470,17 @@ if st.button("Preparar PDF y Word", type="primary", disabled=not carpeta_coheren
     else:
         try:
             with st.spinner("Preparando documentos..."):
-                pdf = generar_pdf_plantilla_inspeccion(datos_encabezado, secciones_dinamicas, imagenes_procesadas, esquemas_procesados, inspector_firma).getvalue()
-                word = generar_word_plantilla_inspeccion(datos_encabezado, secciones_dinamicas, imagenes_procesadas, esquemas_procesados, inspector_firma).getvalue()
-            estado_informe["exportacion_visual"] = {"huella": huella, "pdf": pdf, "word": word}
+                documentos = exportacion.preparar(
+                    modo_exportacion, sigla_archivo,
+                    (datos_encabezado, secciones_dinamicas, imagenes_procesadas, esquemas_procesados, inspector_firma),
+                    generar_pdf_plantilla_inspeccion, generar_word_plantilla_inspeccion)
+            estado_informe["exportacion_visual"] = {"huella": huella, **documentos}
         except Exception as exc:
             st.error(f"No se pudieron preparar los documentos: {exc}")
 
 preparado = estado_informe.get("exportacion_visual")
 if preparado and preparado["huella"] == huella:
     nombre = re.sub(r"[^A-Za-z0-9_-]", "_", num_informe)
-    col_p, col_w = st.columns(2)
-    col_p.download_button("Descargar PDF", preparado["pdf"], f"INTERCAMBIADORES_DEV_{nombre}.pdf", "application/pdf", use_container_width=True)
-    col_w.download_button("Descargar Word", preparado["word"], f"INTERCAMBIADORES_DEV_{nombre}.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", use_container_width=True)
+    exportacion.descargas(preparado, f"INTERCAMBIADORES_DEV_{nombre}")
 elif preparado:
     st.info("Hay cambios posteriores a la preparación. Pulsa Preparar PDF y Word para actualizar las descargas.")

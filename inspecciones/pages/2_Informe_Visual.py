@@ -1,3 +1,4 @@
+from inspecciones import exportacion
 from xml.sax.saxutils import escape
 from inspecciones.importar_informe import importar_informe
 from inspecciones import fotos_visuales as fv, archivo_visual
@@ -1318,7 +1319,8 @@ if st.button("💾 Resguardar informe, fotos y esquemas", type="primary", use_co
 st.markdown("---")
 st.markdown("#### Exportar Informe Final")
 
-contenido_actual = json.dumps({"datos": datos_encabezado, "secciones": secciones_dinamicas,
+modo_exportacion, sigla_archivo = exportacion.opciones("INFORME_VISUAL")
+contenido_actual = json.dumps({"formato": modo_exportacion, "sigla": sigla_archivo, "datos": datos_encabezado, "secciones": secciones_dinamicas,
     "fotos": manifiesto_imagenes(imagenes_procesadas), "esquemas": manifiesto_imagenes(esquemas_procesados),
     "firmas": [fv.huella(b) if b else "" for b in firmas_adjuntas],
     "inspector": inspector_firma, "carpeta": drive_folder_input}, default=str, sort_keys=True, ensure_ascii=False)
@@ -1338,18 +1340,18 @@ if st.button("Preparar PDF y Word", type="primary", disabled=not carpeta_coheren
     else:
         try:
             with st.spinner("Preparando documentos..."):
-                pdf = generar_pdf_plantilla_inspeccion(datos_encabezado, secciones_dinamicas, imagenes_procesadas, esquemas_procesados, inspector_firma, firmas_adjuntas).getvalue()
-                word = generar_word_plantilla_inspeccion(datos_encabezado, secciones_dinamicas, imagenes_procesadas, esquemas_procesados, inspector_firma, firmas_adjuntas).getvalue()
-            st.session_state["exportacion_visual"] = {"huella": huella, "pdf": pdf, "word": word}
+                documentos = exportacion.preparar(
+                    modo_exportacion, sigla_archivo,
+                    (datos_encabezado, secciones_dinamicas, imagenes_procesadas, esquemas_procesados, inspector_firma, firmas_adjuntas),
+                    generar_pdf_plantilla_inspeccion, generar_word_plantilla_inspeccion)
+            st.session_state["exportacion_visual"] = {"huella": huella, **documentos}
         except Exception as exc:
             st.error(f"No se pudieron preparar los documentos: {exc}")
 
 preparado = st.session_state.get("exportacion_visual")
 if preparado and preparado["huella"] == huella:
     nombre = re.sub(r"[^A-Za-z0-9_-]", "_", num_informe)
-    col_p, col_w = st.columns(2)
-    col_p.download_button("Descargar PDF", preparado["pdf"], f"INFORME_VISUAL_{nombre}.pdf", "application/pdf", use_container_width=True)
-    col_w.download_button("Descargar Word", preparado["word"], f"INFORME_VISUAL_{nombre}.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", use_container_width=True)
+    exportacion.descargas(preparado, f"INFORME_VISUAL_{nombre}")
     archivo_visual.panel(num_informe, tag, preparado, fotos_orientadas, imagenes_procesadas,
                          esquemas_procesados, conectar_google_drive_service_account, extraer_id_carpeta)
 elif preparado:

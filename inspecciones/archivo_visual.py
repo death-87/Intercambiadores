@@ -21,8 +21,13 @@ def nombre_seguro(valor):
 def archivos(numero, preparado, fotos, vistas, esquemas):
     from PIL import Image
     base = "Informe_" + nombre_seguro(numero)
-    yield base + ".pdf", preparado["pdf"], "application/pdf"
-    yield base + ".docx", preparado["word"], WORD
+    if "pdf" in preparado:
+        yield base + ".pdf", preparado["pdf"], "application/pdf"
+        yield base + ".docx", preparado["word"], WORD
+    if "clasico" in preparado:
+        datos = preparado["clasico"]
+        yield datos["nombre"] + ".pdf", datos["pdf"], "application/pdf"
+        yield datos["nombre"] + ".docx", datos["word"], WORD
     titulos = []
     for tipo, lista in (("Foto", fotos), ("Esquema", esquemas)):
         for i, (datos, pie) in enumerate(lista, 1):
