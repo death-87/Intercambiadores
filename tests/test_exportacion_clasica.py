@@ -68,3 +68,21 @@ class ExportacionClasica(unittest.TestCase):
         self.assertIn("Vista 14", paginas[-1])
         self.assertIn("Esquema de equipo", paginas[-1])
         self.assertIn("Inspector", paginas[-1])
+
+    def test_antecedentes_continuan_desde_alcance(self):
+        secciones = {1: dict(titulo="Antecedentes", subpuntos=[
+            dict(titulo="Origen", contenido="Primer texto.\n" + "Detalle. " * 900),
+            dict(titulo="Referencia", contenido="Fin de antecedentes.")])}
+        args = (self.datos, secciones, [], [], "Inspector")
+        datos = exportacion.preparar(exportacion.CLASICO, "", args, None, None)["clasico"]
+        tabla = Document(BytesIO(datos["word"])).tables[0]
+        self.assertEqual(tabla.cell(4, 0).text, "Alcance:")
+        self.assertEqual(tabla.cell(5, 0).text, "1. Antecedentes:")
+        self.assertEqual(tabla.cell(8, 0).text, "Primer texto.")
+        self.assertFalse(tabla.cell(8, 0).paragraphs[0].paragraph_format.keep_with_next)
+        for fila in tabla.rows[5:10]:
+            self.assertEqual(fila._tr.xpath("./w:trPr/w:cantSplit/@w:val"), ["0"])
+            self.assertFalse(fila.cells[0].paragraphs[0].paragraph_format.page_break_before)
+        self.assertEqual(tabla.rows[5]._tr.xpath(".//w:tcBorders/w:bottom/@w:val"), ["nil"])
+        self.assertEqual(tabla.rows[6]._tr.xpath(".//w:tcBorders/w:top/@w:val"), ["nil"])
+        self.assertIn("1. Antecedentes:", PdfReader(BytesIO(datos["pdf"])).pages[0].extract_text())

@@ -153,15 +153,37 @@ def word(d, secciones, fotos, laminas, inspector, firmas):
             escribir(celda.paragraphs[0], "" if j%2 else valor, valor if j%2 else "",
                      int((i,j) in ((1,3),(1,5),(2,5))))
     for n, titulo, puntos in desarrollo(secciones):
-        celda = agregar(4+n)[0]
-        p = celda.paragraphs[0]
-        escribir(p, titulo, alinear=3)
-        p.paragraph_format.keep_with_next = bool(puntos)
-        celda.add_paragraph().paragraph_format.keep_with_next = bool(puntos)
-        for fuerte, texto, seguir in parrafos(n, puntos):
-            p = celda.add_paragraph()
+        # Word aplica keepNext al inicio de una fila a la fila completa.
+        # Separar los parrafos sin dibujar divisiones dentro del cuadro.
+        lineas = [(titulo, "", bool(puntos))]
+        if puntos:
+            lineas.append(("", "", True))
+        lineas.extend(parrafos(n, puntos))
+        for indice, (fuerte, texto, seguir) in enumerate(lineas):
+            celda = agregar(4+n)[0]
+            celda.vertical_alignment = 0
+            fila = tabla.tr_lst[-1]
+            dividir = OxmlElement("w:cantSplit")
+            dividir.set(qn("w:val"), "0")
+            fila.get_or_add_trPr().append(dividir)
+            bordes = celda._tc.tcPr.find(qn("w:tcBorders"))
+            for lado, interno in (("top", indice > 0), ("bottom", indice < len(lineas)-1)):
+                if interno:
+                    borde = bordes.find(qn("w:" + lado))
+                    if borde is None:
+                        borde = OxmlElement("w:" + lado)
+                        bordes.append(borde)
+                    borde.attrib.clear()
+                    borde.set(qn("w:val"), "nil")
+            p = celda.paragraphs[0]
             escribir(p, fuerte, texto, 3)
-            p.paragraph_format.keep_with_next = seguir
+            fmt = p.paragraph_format
+            fmt.page_break_before = False
+            fmt.keep_together = False
+            fmt.keep_with_next = seguir
+            fmt.widow_control = True
+            if not puntos:
+                fmt.space_after = Pt(13)
 
     for tipo, contenido, salto, unico in anexos(d, fotos, laminas):
         if salto:
