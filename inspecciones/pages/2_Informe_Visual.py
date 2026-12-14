@@ -5,7 +5,7 @@ from inspecciones.recursos import imagen_corporativa
 from inspecciones.configuracion import configuracion_google
 from inspecciones.archivos_drive import elegir_carpeta_informe
 from inspecciones.encabezado import encabezado_informe
-from inspecciones import esquemas_visuales as ev, firmas_visuales as firmas_iv
+from inspecciones import esquemas_visuales as ev, firmas_visuales as firmas_iv, distribucion_esquemas as de
 from inspecciones.anotaciones import boton_marcar, clave_foto, foto_marcada, recuperar_capas
 import io
 import re
@@ -63,6 +63,7 @@ if not st.session_state.get("autenticado", False) or st.session_state.get("usuar
 
 def limpiar_editor():
     firmas_iv.cargar()
+    de.cargar()
     for k in ("archivo_zip", "archivo_destino", "archivo_enlace", "filtro_tag_visual"):
         st.session_state.pop(k, None)
     fv.reiniciar_carga()
@@ -415,6 +416,7 @@ def guardar_resguardo_informe(datos_encabezado, secciones_dinamicas, drive_link,
         secciones_serializables = {str(k): v for k, v in secciones_dinamicas.items()}
         secciones_serializables["_media"] = {"fotos": manifiesto_imagenes(fotos), "esquemas": manifiesto_imagenes(esquemas)}
         secciones_serializables["_media"]["responsables"] = datos_encabezado.get("responsables", {})
+        secciones_serializables["_media"]["distribucion"] = datos_encabezado.get("distribucion", {})
         ids_manuales = set(st.session_state.get("fotos_manuales", ()))
         for item in secciones_serializables["_media"]["fotos"]:
             if item["sha256"] in ids_manuales:
@@ -531,6 +533,7 @@ def cargar_datos_informe(num_informe_sel):
                     "esquemas_manuales": ids_esquemas,
                     "capas_esquemas": recuperar_capas(esquemas_recuperados, media.get("capas_esquemas")),
                     "responsables": media.get("responsables", {}),
+                    "distribucion": media.get("distribucion", {}),
                     "fotos_manuales": manuales,
                     "imagenes_procesadas": imgs_recuperadas,
                     "esquemas_procesados": esquemas_recuperados
@@ -689,31 +692,15 @@ def generar_pdf_plantilla_inspeccion(datos_encabezado, secciones_dinamicas, imag
             story.append(t_pair)
 
     # 6. ESQUEMA DE EQUIPO
-    if esquemas_procesados:
+    hojas_esq = de.hojas(esquemas_procesados, datos_encabezado.get("distribucion"))
+    for pagina, filas in enumerate(hojas_esq, 1):
         story.append(PageBreak())
         story.append(Paragraph("6. ESQUEMA DE EQUIPO", sec_heading_style))
         story.append(Spacer(1, 6))
 
-        for idx, (esq_bytes, label_esq) in enumerate(esquemas_procesados, start=1):
-            if idx > 1:
-                story.append(PageBreak())
-                story.append(Paragraph(f"6. ESQUEMA DE EQUIPO (Continuación - Esquema {idx})", sec_heading_style))
-                story.append(Spacer(1, 6))
+        reserva = 220 if pagina == len(hojas_esq) and inspector_firma else 85
+        story.append(de.tabla_pdf(filas, doc.width - 12, doc.height - reserva, cell_body))
 
-            pie = Paragraph(f"<b>Esquema {idx} · {escape(label_esq)}</b>" if label_esq else f"Esquema {idx}", cell_body)
-            ancho = doc.width - 24
-            alto_pie = pie.wrap(ancho, doc.height)[1]
-            img_esq = RLImage(BytesIO(esq_bytes), width=ancho, height=max(80, doc.height - alto_pie - (212 if idx == len(esquemas_procesados) else 85)),
-                              kind="proportional")
-            t_esq = Table([[img_esq], [pie]], colWidths=[ancho+12])
-
-            t_esq.setStyle(TableStyle([
-                ('ALIGN', (0,0), (-1,-1), 'CENTER'),
-                ('VALIGN', (0,0), (-1,-1), 'MIDDLE'),
-                ('PADDING', (0,0), (-1,-1), 2),
-            ]))
-            story.append(t_esq)
-            story.append(Spacer(1, 10))
 
     story.append(Spacer(1, 6))
     if inspector_firma:
@@ -1010,7 +997,8 @@ def generar_word_plantilla_inspeccion(datos_encabezado, secciones_dinamicas, ima
                     r2_sub.font.size = Pt(11)
 
     # 6. ESQUEMAS EN WORD
-    if esquemas_procesados:
+    hojas_esq = de.hojas(esquemas_procesados, datos_encabezado.get("distribucion"))
+    for pagina, filas in enumerate(hojas_esq, 1):
 
         p_sec6 = doc.add_paragraph()
         p_sec6.paragraph_format.keep_with_next = True
@@ -1023,25 +1011,8 @@ def generar_word_plantilla_inspeccion(datos_encabezado, secciones_dinamicas, ima
         r_sec6.font.size = Pt(12)
         r_sec6.font.color.rgb = RGBColor(0x1E, 0x3A, 0x8A)
 
-        for idx, (esq_data, label_esq) in enumerate(esquemas_procesados, start=1):
-
-
-
-            p_esq = doc.add_paragraph()
-            p_esq.paragraph_format.page_break_before = idx > 1
-            p_esq.alignment = WD_ALIGN_PARAGRAPH.CENTER
-            p_esq.paragraph_format.space_before = Pt(0)
-            p_esq.paragraph_format.space_after = Pt(2)
-            insertar_imagen_word(p_esq, esq_data, 6.7, 6.95 if idx == len(esquemas_procesados) else 8.0)
-
-            p_esq_sub = doc.add_paragraph()
-            p_esq_sub.alignment = WD_ALIGN_PARAGRAPH.CENTER
-            p_esq_sub.paragraph_format.space_before = Pt(0)
-            p_esq_sub.paragraph_format.space_after = Pt(4)
-            r_esq_sub = p_esq_sub.add_run(f"Esquema {idx} · {label_esq}" if label_esq else f"Esquema {idx}")
-            r_esq_sub.font.name = "Calibri"
-            r_esq_sub.font.bold = True
-            r_esq_sub.font.size = Pt(11)
+        alto = 6.6 if pagina == len(hojas_esq) and inspector_firma else 8.0
+        de.tabla_word(doc, filas, alto, insertar_imagen_word)
 
     if inspector_firma:
         firmas_iv.tabla_word(doc, inspector_firma, datos_encabezado.get("responsables", {}), firmas)
@@ -1112,6 +1083,7 @@ if btn_cargar:
             limpiar_leyendas()
             fv.reiniciar_carga()
             firmas_iv.cargar(datos_cargados.get("responsables"))
+            de.cargar(datos_cargados.get("distribucion"))
             ev.reiniciar()
             st.session_state["esquemas_manuales"] = datos_cargados["esquemas_manuales"]
             st.session_state["capas_esquemas"] = datos_cargados["capas_esquemas"]
@@ -1290,6 +1262,7 @@ if st.session_state.get("imagenes_cargadas_resguardo"):
 
 # Despliegue de Esquemas a Tamaño Completo
 esquemas_originales, esquemas_procesados = ev.panel()
+distribucion = de.panel(esquemas_procesados)
 
 # RESPONSABLE DEL INFORME
 st.markdown("---")
@@ -1301,6 +1274,7 @@ inspector_firma = st.selectbox("👷‍♂️ Elaborado por:", [""] + LISTA_INSP
 responsables_iv, firmas_adjuntas = firmas_iv.panel(inspector_firma, num_informe, tag)
 datos_encabezado = {
     "responsables": responsables_iv,
+    "distribucion": distribucion,
     'num_informe': num_informe,
     'ot': ot,
     'fecha': fecha,
