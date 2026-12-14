@@ -21,7 +21,7 @@ def validar_marcas(marcas):
             raise ValueError("Rotación inválida.")
         tipo = marca["tipo"]
         puntos = marca["p"]
-        if tipo not in ("Flecha", "Lápiz", "Marcador", "Texto") or not re.fullmatch(r"#[0-9a-fA-F]{6}", marca["color"]):
+        if tipo not in ("Flecha", "Lápiz", "Marcador", "Texto", "Círculo") or not re.fullmatch(r"#[0-9a-fA-F]{6}", marca["color"]):
             raise ValueError("Marca de foto no válida.")
         if not 1 <= marca["g"] <= 20 or not 1 <= len(puntos) <= 10000:
             raise ValueError("Tamaño de marca no válido.")
@@ -73,7 +73,10 @@ def foto_marcada(original, marcas):
         grosor = max(1, round(marca["g"] * escala * (4 if tipo == "Marcador" else 1)))
         capa = Image.new("RGBA", foto.size)
         dibujo = ImageDraw.Draw(capa)
-        if tipo == "Texto":
+        if tipo == "Círculo":
+            (x, y), (u, v) = puntos[0], puntos[-1]
+            dibujo.ellipse((min(x, u), min(y, v), max(x, u), max(y, v)), outline=color, width=grosor)
+        elif tipo == "Texto":
             tam = max(1, round((18 + 2 * marca["g"]) * escala))
             try:
                 fuente = ImageFont.truetype("DejaVuSans.ttf", tam)
@@ -107,7 +110,7 @@ def foto_marcada(original, marcas):
     return salida.getvalue()
 
 
-@st.dialog("Marcar foto", width="large")
+@st.dialog("Marcar imagen", width="large")
 def _dialogo(original, registro, clave):
     with Image.open(io.BytesIO(original)) as imagen:
         vista = ImageOps.exif_transpose(imagen).convert("RGB")
@@ -126,6 +129,6 @@ def _dialogo(original, registro, clave):
         st.rerun()
 
 
-def boton_marcar(original, registro, clave):
-    if st.button("✏️ Marcar foto", key=clave):
+def boton_marcar(original, registro, clave, etiqueta="✏️ Marcar foto"):
+    if st.button(etiqueta, key=clave):
         _dialogo(original, registro, uuid4().hex)

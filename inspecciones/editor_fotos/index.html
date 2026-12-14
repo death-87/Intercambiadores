@@ -2,7 +2,7 @@
 <style>
 *{box-sizing:border-box}body{margin:0;font:15px system-ui;color:#182535;background:#fff}nav{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:5px}select,input,button{min-height:38px;font:inherit;border:1px solid #adb8c3;border-radius:6px;background:white;padding:4px}input[type=color]{width:40px}#texto{width:min(100%,270px)}#guardar{background:#16569a;color:white;margin-left:auto;padding:4px 12px}canvas{display:block;max-width:100%;max-height:56vh;width:auto;height:auto;margin:auto;touch-action:none;background:#edf1f4}#zona{background:#eef1f3}small{display:block;margin:4px}
 </style>
-<nav><select id="herr" aria-label="Herramienta"><option>Flecha</option><option>Lápiz</option><option>Marcador</option><option>Texto</option><option>Mover</option><option>Goma</option></select>
+<nav><select id="herr" aria-label="Herramienta"><option>Flecha</option><option>Círculo</option><option>Lápiz</option><option>Marcador</option><option>Texto</option><option>Mover</option><option>Goma</option></select>
 <input id="color" type="color" value="#e02e26" aria-label="Color">
 <select id="grosor" aria-label="Grosor"><option value="3">Fino</option><option value="6" selected>Medio</option><option value="10">Grueso</option></select>
 <button id="undo" disabled>Deshacer</button><button id="guardar" disabled>Guardar marcas</button>
@@ -13,7 +13,7 @@ const el=id=>document.getElementById(id);
 const canvas=el('lienzo'), ctx=canvas.getContext('2d'), img=new Image();
 let marcas=[], historial=[], gesto=null, escala=1, listo=false;
 const send=(type,data={})=>parent.postMessage({isStreamlitMessage:true,type:'streamlit:'+type,...data},'*');
-const consejos={Flecha:'Arrastra hacia el detalle que quieres señalar.',Lápiz:'Dibuja sobre la foto.',Marcador:'Desliza para resaltar una zona.',Texto:'Escribe y toca la foto. Para corregir un texto, tócalo primero.',Mover:'Arrastra una marca para moverla.',Goma:'Toca la marca que quieres borrar.'};
+const consejos={Círculo:"Arrastra de una esquina a otra para rodear el detalle.",Flecha:'Arrastra hacia el detalle que quieres señalar.',Lápiz:'Dibuja sobre la foto.',Marcador:'Desliza para resaltar una zona.',Texto:'Escribe y toca la foto. Para corregir un texto, tócalo primero.',Mover:'Arrastra una marca para moverla.',Goma:'Toca la marca que quieres borrar.'};
 let textoActivo=null;
 function herramienta(){textoActivo=null;el('texto').hidden=el('herr').value!=='Texto';el('ayuda').textContent=consejos[el('herr').value];altura()}
 function altura(){send('setFrameHeight',{height:document.body.scrollHeight+2})}
@@ -27,7 +27,8 @@ function pintar(){
  for(const m of marcas){
   const [x,y]=m.p[0], [u,v]=m.p.at(-1);
   ctx.save();ctx.strokeStyle=ctx.fillStyle=m.color;ctx.lineCap=ctx.lineJoin='round';ctx.lineWidth=m.g;
-  if(m.tipo==='Texto'){ctx.font=(18+2*m.g)+'px sans-serif';ctx.textBaseline='top';ctx.translate(x,y);ctx.rotate((m.giro||0)*Math.PI/2);ctx.fillText(m.texto,0,0)}
+  if(m.tipo==='Círculo'){ctx.beginPath();ctx.ellipse((x+u)/2,(y+v)/2,Math.abs(u-x)/2,Math.abs(v-y)/2,0,0,2*Math.PI);ctx.stroke()}
+  else if(m.tipo==='Texto'){ctx.font=(18+2*m.g)+'px sans-serif';ctx.textBaseline='top';ctx.translate(x,y);ctx.rotate((m.giro||0)*Math.PI/2);ctx.fillText(m.texto,0,0)}
   else{
    if(m.tipo==='Marcador'){ctx.globalAlpha=1/3;ctx.lineWidth*=4}
    ctx.beginPath();ctx.moveTo(x,y);for(const p of m.p)ctx.lineTo(...p);
@@ -41,6 +42,8 @@ const limitar=(n,max)=>Math.round(Math.max(0,Math.min(max,n)));
 function punto(e){const r=canvas.getBoundingClientRect();return [limitar((e.clientX-r.left)/r.width*canvas.width/escala,canvas.width/escala),limitar((e.clientY-r.top)/r.height*canvas.height/escala,canvas.height/escala)]}
 function cerca(m,[x,y]){
  const [a,b]=m.p[0];
+ if(m.tipo==='Círculo'){const [u,v]=m.p.at(-1);const rx=Math.abs(a-u)/2,ry=Math.abs(b-v)/2;
+ return Math.hypot((x-(a+u)/2)/(rx+8),(y-(b+v)/2)/(ry+8))<=1}
  if(m.tipo==='Texto'){ctx.font=(18+2*m.g)+'px sans-serif';const dx=x-a,dy=y-b;
  const [u,v]=[[dx,dy],[dy,-dx],[-dx,-dy],[-dy,dx]][m.giro||0];
  return u>=-5&&u<=ctx.measureText(m.texto).width+5&&v>=-5&&v<=23+2*m.g}
@@ -69,7 +72,7 @@ canvas.onpointermove=e=>{
  const p=punto(e), m=marcas[gesto.indice];
  if(gesto.tipo==='Mover'){const despl=[0,1].map(k=>{const coords=gesto.base.map(q=>q[k]),max=(k?canvas.height:canvas.width)/escala;
  return Math.max(-Math.min(...coords),Math.min(Math.floor(max)-Math.max(...coords),p[k]-gesto.p[k]))});m.p=gesto.base.map(q=>q.map((v,k)=>v+despl[k]))}
- else if(gesto.tipo==='Flecha')m.p[1]=p;
+ else if(gesto.tipo==='Flecha'||gesto.tipo==='Círculo')m.p[1]=p;
  else if(m.p.length<10000&&Math.hypot(p[0]-m.p.at(-1)[0],p[1]-m.p.at(-1)[1])>=2)m.p.push(p);
  pintar();
 };

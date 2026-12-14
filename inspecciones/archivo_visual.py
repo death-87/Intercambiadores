@@ -100,7 +100,7 @@ def panel(numero, tag, preparado, fotos, vistas, esquemas, conectar, extraer):
     ruta = f"{nombre_seguro(tag)}/{num}" if modo == "Equipo (TAG)" else num
     st.text("Carpeta: " + ruta)
     st.caption("Incluye PDF, Word, fotos, títulos, imágenes marcadas y esquemas disponibles. "
-               "Para seguir editando desde el historial, usa también «Resguardar informe y fotos».")
+               "Para seguir editando desde el historial, usa también «Resguardar informe, fotos y esquemas».")
     clave = (preparado["huella"], ruta)
     if st.button("Preparar carpeta ZIP"):
         contenido = archivos(numero, preparado, fotos, vistas, esquemas)

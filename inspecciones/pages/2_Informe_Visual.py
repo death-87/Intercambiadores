@@ -5,6 +5,7 @@ from inspecciones.recursos import imagen_corporativa
 from inspecciones.configuracion import configuracion_google
 from inspecciones.archivos_drive import elegir_carpeta_informe
 from inspecciones.encabezado import encabezado_informe
+from inspecciones import esquemas_visuales as ev
 from inspecciones.anotaciones import boton_marcar, clave_foto, foto_marcada, recuperar_capas
 import io
 import re
@@ -64,6 +65,9 @@ def limpiar_editor():
     for k in ("archivo_zip", "archivo_destino", "archivo_enlace", "filtro_tag_visual"):
         st.session_state.pop(k, None)
     fv.reiniciar_carga()
+    ev.reiniciar()
+    st.session_state["esquemas_manuales"] = set()
+    st.session_state["capas_esquemas"] = {}
     st.session_state["fotos_manuales"] = set()
     campos = {"marcas_visuales", "num_informe", "ot", "fecha", "unidad", "tag", "descripcion", "aca", "motivo", "alcance", "inspector_firma", "drive_link", "buscar_equipo", "unidad_selector", "unidad_manual", "chk_eliminar", "exportacion_visual", "informe_guardado_selector", "guardado_visual", "carpeta_imagenes_actual"}
     prefijos = ("cant_subpuntos_sec_", "tit_", "cont_", "img_resguardada_", "esq_resguardado_")
@@ -413,6 +417,13 @@ def guardar_resguardo_informe(datos_encabezado, secciones_dinamicas, drive_link,
         for item in secciones_serializables["_media"]["fotos"]:
             if item["sha256"] in ids_manuales:
                 item["manual"] = True
+        ids_esquemas = set(st.session_state.get("esquemas_manuales", ()))
+        for item in secciones_serializables["_media"]["esquemas"]:
+            if item["sha256"] in ids_esquemas:
+                item["manual"] = True
+        capas_esquemas = recuperar_capas(esquemas, st.session_state.get("capas_esquemas", {}))
+        if capas_esquemas:
+            secciones_serializables["_media"]["capas_esquemas"] = capas_esquemas
         capas = recuperar_capas(fotos, st.session_state.get("marcas_visuales", {}))
         if capas:
             secciones_serializables["_media"]["marcas"] = capas
@@ -443,11 +454,11 @@ def guardar_resguardo_informe(datos_encabezado, secciones_dinamicas, drive_link,
 
         if fila_idx and st.session_state.get("usuario_actual") != "jnavarrete":
             return False, "Solo jnavarrete puede modificar un informe guardado. Para crear otro, utiliza un número de informe nuevo."
-        if ids_manuales:
+        if ids_manuales or ids_esquemas:
             try:
-                fv.guardar_fotos(conectar_google_sheets(), fotos, ids_manuales)
+                fv.guardar_fotos(conectar_google_sheets(), fotos + esquemas, ids_manuales | ids_esquemas)
             except Exception:
-                return False, "No se pudo verificar el respaldo de las fotos. El historial no se actualizó. Descarga el ZIP y revisa los permisos y la capacidad de Google Sheets."
+                return False, "No se pudo verificar el respaldo de las fotos y esquemas. El historial no se actualizó. Descarga el ZIP y revisa los permisos y la capacidad de Google Sheets."
         if fila_idx:
             ws.update(range_name=f"A{fila_idx}:L{fila_idx}", values=[fila_nueva], value_input_option="RAW")
             mensaje = f"✅ Informe '{num_inf}' actualizado correctamente en Google Sheets."
@@ -458,6 +469,8 @@ def guardar_resguardo_informe(datos_encabezado, secciones_dinamicas, drive_link,
         st.cache_data.clear()
         if ids_manuales:
             mensaje += f" Fotos manuales guardadas y verificadas: {len(ids_manuales)}."
+        if ids_esquemas:
+            mensaje += f" Esquemas manuales guardados y verificados: {len(ids_esquemas)}."
         return True, mensaje
 
     except Exception as e:
@@ -495,6 +508,9 @@ def cargar_datos_informe(num_informe_sel):
                 if manuales:
                     imgs_recuperadas.extend(fv.leer_fotos(conectar_google_sheets(), sorted(manuales)))
                 imgs_recuperadas = restaurar_imagenes(imgs_recuperadas, media.get("fotos"))
+                ids_esquemas = {m["sha256"] for m in media.get("esquemas", []) if m.get("manual")}
+                if ids_esquemas:
+                    esquemas_recuperados.extend(fv.leer_fotos(conectar_google_sheets(), sorted(ids_esquemas)))
                 esquemas_recuperados = restaurar_imagenes(esquemas_recuperados, media.get("esquemas"))
                 return {
                     "num_informe": f[0],
@@ -510,6 +526,8 @@ def cargar_datos_informe(num_informe_sel):
                     "inspector": f[10] if len(f) > 10 else "",
                     "drive_link": drive_link,
                     "marcas_visuales": recuperar_capas(imgs_recuperadas, media.get("marcas")),
+                    "esquemas_manuales": ids_esquemas,
+                    "capas_esquemas": recuperar_capas(esquemas_recuperados, media.get("capas_esquemas")),
                     "fotos_manuales": manuales,
                     "imagenes_procesadas": imgs_recuperadas,
                     "esquemas_procesados": esquemas_recuperados
@@ -677,8 +695,13 @@ def generar_pdf_plantilla_inspeccion(datos_encabezado, secciones_dinamicas, imag
                 story.append(Paragraph(f"6. ESQUEMA DE EQUIPO (Continuación - Esquema {idx})", sec_heading_style))
                 story.append(Spacer(1, 6))
 
-            img_esq = RLImage(BytesIO(esq_bytes), width=18.5*cm, height=13.5*cm)
-            t_esq = Table([[img_esq], [Paragraph(f"<b>{label_esq}</b>", cell_body)]], colWidths=[552])
+            pie = Paragraph(f"<b>Esquema {idx} · {escape(label_esq)}</b>" if label_esq else f"Esquema {idx}", cell_body)
+            ancho = doc.width - 24
+            alto_pie = pie.wrap(ancho, doc.height)[1]
+            img_esq = RLImage(BytesIO(esq_bytes), width=ancho, height=max(80, doc.height - alto_pie - 115),
+                              kind="proportional")
+            t_esq = Table([[img_esq], [pie]], colWidths=[ancho+12])
+
             t_esq.setStyle(TableStyle([
                 ('ALIGN', (0,0), (-1,-1), 'CENTER'),
                 ('VALIGN', (0,0), (-1,-1), 'MIDDLE'),
@@ -981,9 +1004,10 @@ def generar_word_plantilla_inspeccion(datos_encabezado, secciones_dinamicas, ima
 
     # 6. ESQUEMAS EN WORD
     if esquemas_procesados:
-        doc.add_page_break()
+
         p_sec6 = doc.add_paragraph()
         p_sec6.paragraph_format.keep_with_next = True
+        p_sec6.paragraph_format.page_break_before = True
         p_sec6.paragraph_format.space_before = Pt(0)
         p_sec6.paragraph_format.space_after = Pt(4)
         r_sec6 = p_sec6.add_run("6. ESQUEMA DE EQUIPO")
@@ -993,10 +1017,11 @@ def generar_word_plantilla_inspeccion(datos_encabezado, secciones_dinamicas, ima
         r_sec6.font.color.rgb = RGBColor(0x1E, 0x3A, 0x8A)
 
         for idx, (esq_data, label_esq) in enumerate(esquemas_procesados, start=1):
-            if idx > 1:
-                doc.add_page_break()
+
+
 
             p_esq = doc.add_paragraph()
+            p_esq.paragraph_format.page_break_before = idx > 1
             p_esq.alignment = WD_ALIGN_PARAGRAPH.CENTER
             p_esq.paragraph_format.space_before = Pt(0)
             p_esq.paragraph_format.space_after = Pt(2)
@@ -1006,7 +1031,7 @@ def generar_word_plantilla_inspeccion(datos_encabezado, secciones_dinamicas, ima
             p_esq_sub.alignment = WD_ALIGN_PARAGRAPH.CENTER
             p_esq_sub.paragraph_format.space_before = Pt(0)
             p_esq_sub.paragraph_format.space_after = Pt(4)
-            r_esq_sub = p_esq_sub.add_run(str(label_esq))
+            r_esq_sub = p_esq_sub.add_run(f"Esquema {idx} · {label_esq}" if label_esq else f"Esquema {idx}")
             r_esq_sub.font.name = "Calibri"
             r_esq_sub.font.bold = True
             r_esq_sub.font.size = Pt(11)
@@ -1087,6 +1112,9 @@ if btn_cargar:
         if datos_cargados:
             limpiar_leyendas()
             fv.reiniciar_carga()
+            ev.reiniciar()
+            st.session_state["esquemas_manuales"] = datos_cargados["esquemas_manuales"]
+            st.session_state["capas_esquemas"] = datos_cargados["capas_esquemas"]
             st.session_state["fotos_manuales"] = datos_cargados["fotos_manuales"]
             for i, (_, titulo) in enumerate(datos_cargados["imagenes_procesadas"]):
                 st.session_state[f"img_resguardada_{i}"] = titulo
@@ -1202,7 +1230,7 @@ for num_sec, tit_sec in secciones_base.items():
 
 # REGISTROS FOTOGRÁFICOS Y ESQUEMAS
 st.markdown("---")
-st.markdown("#### 5. Registros Fotográficos y 6. Esquemas")
+st.markdown("#### 5. Registros fotográficos")
 
 imagenes_procesadas = []
 fotos_originales = []
@@ -1226,10 +1254,10 @@ if st.button("📥 CARGAR ARCHIVOS DESDE GOOGLE DRIVE", use_container_width=True
                 conservar = [i for i, (datos, _) in enumerate(st.session_state[fv.FOTOS])
                              if fv.huella(datos) in manuales]
                 fv.organizar(conservar, [(datos, pie) for datos, pie in imgs_drive if fv.huella(datos) not in manuales])
-                for i, (_, titulo) in enumerate(esq_drive):
-                    st.session_state[f"esq_resguardado_{i}"] = titulo
+                ev.mezclar_drive(esq_drive)
+
                 st.session_state["carpeta_imagenes_actual"] = drive_folder_input
-                st.session_state["esquemas_cargados_resguardo"] = esq_drive
+
                 st.success(msg_drive)
                 st.rerun()
             else:
@@ -1237,7 +1265,7 @@ if st.button("📥 CARGAR ARCHIVOS DESDE GOOGLE DRIVE", use_container_width=True
 
 # Despliegue de Fotografías Normales
 if st.session_state.get("imagenes_cargadas_resguardo"):
-    st.markdown("##### 📸 5. Registros Fotográficos")
+    st.markdown("##### Fotografías del informe")
     imgs_res = st.session_state["imagenes_cargadas_resguardo"]
 
     cols = st.columns(3)
@@ -1261,15 +1289,7 @@ if st.session_state.get("imagenes_cargadas_resguardo"):
             imagenes_procesadas.append((vista, pie_foto))
 
 # Despliegue de Esquemas a Tamaño Completo
-if st.session_state.get("esquemas_cargados_resguardo"):
-    st.markdown("---")
-    st.markdown("##### 📐 6. Esquema de Equipo")
-    esq_res = st.session_state["esquemas_cargados_resguardo"]
-
-    for index, (esq_bytes, pie_esq_orig) in enumerate(esq_res):
-        st.image(esq_bytes, caption=f"Esquema {index+1}", use_container_width=True)
-        pie_esq = st.text_input(f"Leyenda / Nombre ({index+1}):", value=pie_esq_orig, key=f"esq_resguardado_{index}")
-        esquemas_procesados.append((esq_bytes, pie_esq))
+esquemas_originales, esquemas_procesados = ev.panel()
 
 # RESPONSABLE DEL INFORME
 st.markdown("---")
@@ -1297,9 +1317,9 @@ st.markdown("#### 💾 Resguardo del Informe")
 carpeta_coherente = not (imagenes_procesadas or esquemas_procesados) or drive_folder_input == st.session_state.get("carpeta_imagenes_actual", "")
 if not carpeta_coherente:
     st.warning("Cambiaste la carpeta de Drive. Carga sus imágenes antes de guardar o exportar.")
-if st.button("💾 Resguardar informe y fotos", type="primary", use_container_width=True, disabled=not carpeta_coherente):
+if st.button("💾 Resguardar informe, fotos y esquemas", type="primary", use_container_width=True, disabled=not carpeta_coherente):
     with st.spinner("Guardando el informe y verificando sus fotografías..."):
-        exito, msg = guardar_resguardo_informe(datos_encabezado, secciones_dinamicas, drive_folder_input, inspector_firma, fotos_originales, esquemas_procesados)
+        exito, msg = guardar_resguardo_informe(datos_encabezado, secciones_dinamicas, drive_folder_input, inspector_firma, fotos_originales, esquemas_originales)
         if exito:
             st.success(msg)
         else:

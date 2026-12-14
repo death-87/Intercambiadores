@@ -148,7 +148,7 @@ def panel_carga():
     for mensaje in errores:
         st.warning(mensaje)
     if estado.get("fotos_manuales"):
-        st.info("Para conservar las fotos, pulsa «Resguardar informe y fotos» al final. "
+        st.info("Para conservar las fotos, pulsa «Resguardar informe, fotos y esquemas» al final. "
                 "Las copias quedarán en el mismo libro de Google Sheets que el historial, "
                 "accesibles para quienes tengan acceso al libro. No necesitas una carpeta de Drive. Quitar una foto o eliminar un informe no borra la copia archivada.")
 
@@ -190,10 +190,10 @@ def orientada(datos, giro):
         return buf.getvalue()
 
 
-def girar(i, paso):
+def girar(i, paso, lista=FOTOS, capas="marcas_visuales"):
     estado = st.session_state
-    datos = estado[FOTOS][i][0]
-    registro = estado.setdefault("marcas_visuales", {}).setdefault(clave_foto(i, datos), {})
+    datos = estado[lista][i][0]
+    registro = estado.setdefault(capas, {}).setdefault(clave_foto(i, datos), {})
     previo = registro.get("giro", 0)
     vueltas = (-previo if paso == 0 else paso) % 4
     marcas = registro.get("marcas", [])
