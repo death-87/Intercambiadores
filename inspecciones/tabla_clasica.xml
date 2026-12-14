@@ -10,16 +10,16 @@
     <w:tblLook w:val="04A0" w:firstRow="1" w:lastRow="0" w:firstColumn="1" w:lastColumn="0" w:noHBand="0" w:noVBand="1"/>
   </w:tblPr>
   <w:tblGrid>
-    <w:gridCol w:w="998"/>
-    <w:gridCol w:w="2688"/>
+    <w:gridCol w:w="996"/>
+    <w:gridCol w:w="2689"/>
     <w:gridCol w:w="568"/>
     <w:gridCol w:w="563"/>
-    <w:gridCol w:w="568"/>
-    <w:gridCol w:w="568"/>
+    <w:gridCol w:w="565"/>
+    <w:gridCol w:w="570"/>
     <w:gridCol w:w="706"/>
     <w:gridCol w:w="1273"/>
     <w:gridCol w:w="993"/>
-    <w:gridCol w:w="848"/>
+    <w:gridCol w:w="850"/>
     <w:gridCol w:w="568"/>
     <w:gridCol w:w="449"/>
   </w:tblGrid>
@@ -42,7 +42,7 @@
   <w:tr>
     <w:tc>
       <w:tcPr>
-        <w:tcW w:w="463" w:type="pct"/>
+        <w:tcW w:w="462" w:type="pct"/>
         <w:tcBorders>
           <w:top w:val="single" w:sz="24" w:space="0" w:color="4472C4"/>
           <w:left w:val="single" w:sz="4" w:space="0" w:color="auto"/>
@@ -140,7 +140,7 @@
     </w:tc>
     <w:tc>
       <w:tcPr>
-        <w:tcW w:w="863" w:type="pct"/>
+        <w:tcW w:w="865" w:type="pct"/>
         <w:gridSpan w:val="3"/>
         <w:tcBorders>
           <w:top w:val="single" w:sz="24" w:space="0" w:color="4472C4"/>
@@ -156,7 +156,7 @@
   <w:tr>
     <w:tc>
       <w:tcPr>
-        <w:tcW w:w="463" w:type="pct"/>
+        <w:tcW w:w="462" w:type="pct"/>
         <w:tcBorders>
           <w:top w:val="single" w:sz="24" w:space="0" w:color="4472C4"/>
           <w:left w:val="single" w:sz="4" w:space="0" w:color="auto"/>
@@ -200,7 +200,7 @@
     </w:tc>
     <w:tc>
       <w:tcPr>
-        <w:tcW w:w="2296" w:type="pct"/>
+        <w:tcW w:w="2297" w:type="pct"/>
         <w:gridSpan w:val="6"/>
         <w:tcBorders>
           <w:top w:val="single" w:sz="24" w:space="0" w:color="4472C4"/>
@@ -235,6 +235,7 @@
           <w:bottom w:val="single" w:sz="24" w:space="0" w:color="4472C4"/>
           <w:right w:val="single" w:sz="4" w:space="0" w:color="auto"/>
         </w:tcBorders>
+        <w:shd w:val="clear" w:color="auto" w:fill="FF6600"/>
         <w:vAlign w:val="center"/>
       </w:tcPr>
       <w:p/>
@@ -243,7 +244,7 @@
   <w:tr>
     <w:tc>
       <w:tcPr>
-        <w:tcW w:w="463" w:type="pct"/>
+        <w:tcW w:w="462" w:type="pct"/>
         <w:tcBorders>
           <w:top w:val="single" w:sz="24" w:space="0" w:color="4472C4"/>
           <w:left w:val="single" w:sz="2" w:space="0" w:color="auto"/>
@@ -258,7 +259,7 @@
     </w:tc>
     <w:tc>
       <w:tcPr>
-        <w:tcW w:w="4537" w:type="pct"/>
+        <w:tcW w:w="4538" w:type="pct"/>
         <w:gridSpan w:val="11"/>
         <w:tcBorders>
           <w:top w:val="single" w:sz="24" w:space="0" w:color="4472C4"/>
@@ -274,7 +275,7 @@
   <w:tr>
     <w:tc>
       <w:tcPr>
-        <w:tcW w:w="463" w:type="pct"/>
+        <w:tcW w:w="462" w:type="pct"/>
         <w:tcBorders>
           <w:top w:val="single" w:sz="24" w:space="0" w:color="4472C4"/>
           <w:left w:val="single" w:sz="4" w:space="0" w:color="auto"/>
@@ -289,7 +290,7 @@
     </w:tc>
     <w:tc>
       <w:tcPr>
-        <w:tcW w:w="4537" w:type="pct"/>
+        <w:tcW w:w="4538" w:type="pct"/>
         <w:gridSpan w:val="11"/>
         <w:tcBorders>
           <w:top w:val="single" w:sz="24" w:space="0" w:color="4472C4"/>
@@ -360,7 +361,7 @@
         <w:tcBorders>
           <w:top w:val="single" w:sz="4" w:space="0" w:color="auto"/>
           <w:left w:val="single" w:sz="4" w:space="0" w:color="auto"/>
-          <w:bottom w:val="single" w:sz="4" w:space="0" w:color="auto"/>
+          <w:bottom w:val="nil"/>
           <w:right w:val="single" w:sz="4" w:space="0" w:color="auto"/>
         </w:tcBorders>
         <w:vAlign w:val="center"/>
@@ -380,8 +381,6 @@
           <w:bottom w:val="single" w:sz="4" w:space="0" w:color="auto"/>
           <w:right w:val="single" w:sz="4" w:space="0" w:color="auto"/>
         </w:tcBorders>
-        <w:vAlign w:val="center"/>
-        <w:hideMark/>
       </w:tcPr>
       <w:p/>
     </w:tc>
@@ -389,7 +388,7 @@
   <w:tr>
     <w:tc>
       <w:tcPr>
-        <w:tcW w:w="2496" w:type="pct"/>
+        <w:tcW w:w="2494" w:type="pct"/>
         <w:gridSpan w:val="5"/>
         <w:tcBorders>
           <w:top w:val="single" w:sz="4" w:space="0" w:color="auto"/>
@@ -402,7 +401,7 @@
     </w:tc>
     <w:tc>
       <w:tcPr>
-        <w:tcW w:w="2504" w:type="pct"/>
+        <w:tcW w:w="2506" w:type="pct"/>
         <w:gridSpan w:val="7"/>
         <w:tcBorders>
           <w:top w:val="single" w:sz="4" w:space="0" w:color="auto"/>
@@ -417,7 +416,7 @@
   <w:tr>
     <w:tc>
       <w:tcPr>
-        <w:tcW w:w="2496" w:type="pct"/>
+        <w:tcW w:w="2494" w:type="pct"/>
         <w:gridSpan w:val="5"/>
         <w:tcBorders>
           <w:top w:val="single" w:sz="4" w:space="0" w:color="auto"/>
@@ -430,7 +429,7 @@
     </w:tc>
     <w:tc>
       <w:tcPr>
-        <w:tcW w:w="2504" w:type="pct"/>
+        <w:tcW w:w="2506" w:type="pct"/>
         <w:gridSpan w:val="7"/>
         <w:tcBorders>
           <w:top w:val="single" w:sz="4" w:space="0" w:color="auto"/>

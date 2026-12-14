@@ -24,7 +24,7 @@ def nombre(datos, planta=""):
 
 def encabezado(d):
     return [
-        ["N° de Inf.:", d["num_informe"], "OT:", d["ot"], "Fecha:", d["fecha"].strftime("%d-%m-%Y"),
+        ["N° de Inf.:", d["num_informe"], "OT:", d["ot"], "Fecha:", d["fecha"].strftime("%d/%m/%Y"),
          "Unidad:", d["unidad"]],
         ["TAG:", d["tag"], "Descripción:", d["descripcion"], "ACA:", d["aca"]],
         ["Motivo:", d["motivo"]],
@@ -32,18 +32,30 @@ def encabezado(d):
     ]
 
 
+SECCIONES = ("Antecedentes", "Conclusiones", "Resultados de la inspección", "Recomendaciones")
+ANEXO = "5. Anexos:  1.- Registro Fotográfico"
+FOTO = (265, 198)
+FIRMA = (78.75, 461.25)
+
+
 def desarrollo(secciones):
-    for n, seccion in secciones.items():
-        if not seccion["subpuntos"]:
-            continue
-        titulo = str(seccion["titulo"]).capitalize().rstrip(":")
-        lineas = [(f"{n}. {titulo}:", "")]
-        for j, punto in enumerate(seccion["subpuntos"], 1):
-            subtitulo = punto.get("titulo", "").strip()
-            prefijo = f"{n}.{j} {subtitulo}".rstrip()
-            texto = punto.get("contenido") or ""
-            lineas.append((prefijo, ("\n" if subtitulo else " ") + texto))
-        yield lineas
+    for n, nombre_base in enumerate(SECCIONES, 1):
+        seccion = secciones.get(n, secciones.get(str(n), {}))
+        titulo = (seccion.get("titulo") or nombre_base).strip().rstrip(":")
+        if titulo.isupper():
+            titulo = titulo.capitalize()
+        yield n, f"{n}. {titulo}:", seccion.get("subpuntos", [])
+
+
+def parrafos(n, puntos):
+    for j, punto in enumerate(puntos, 1):
+        subtitulo = (punto.get("titulo") or "").strip()
+        lineas = (punto.get("contenido") or "").strip().splitlines()
+        if j > 1 and (subtitulo or lineas):
+            yield "", "", False
+        yield f"{n}.{j} ", subtitulo or (lineas.pop(0) if lineas else ""), bool(lineas)
+        for linea in lineas:
+            yield "", linea, False
 
 
 def bloques(fotos):
@@ -66,9 +78,36 @@ def responsables(d, inspector, firmas):
             yield rol, nombres[i], firmas[i], firmas_visuales.medidas(firmas[i], datos, i)[:2] if firmas[i] else None
 
 
+def alto_fotos(pares, con_titulo):
+    # Reservar espacio para los pies antes de dimensionar las fotos de la hoja.
+    from reportlab.lib.utils import simpleSplit
+    lineas = sum(max(len(simpleSplit(pie, "Helvetica", 11, 265)) for _, pie in par)
+                 for par in pares)
+    disponible = 733 - (18 if con_titulo else 0) - lineas * 13.5 - len(pares) * 6
+    return max(70, min(FOTO[1], disponible / len(pares)))
+
+
+def anexos(d, fotos, laminas):
+    grupos = list(bloques(fotos))
+    planos = esquemas.hojas(laminas, d.get("distribucion"))
+    for i, pares in enumerate(grupos):
+        yield "fotos", pares, True, i == 0
+    for i, filas in enumerate(planos):
+        compartir = bool(i == 0 and grupos and len(grupos[-1]) == 1 and len(filas) == len(filas[0]) == 1
+                         and max(len(t) for _, t in grupos[-1][0]) <= 120)
+        yield "planos", filas, not compartir, len(laminas) == 1
+
+
+def titulo_plano(etiqueta, unico):
+    if unico:
+        return etiqueta.partition(" · ")[2] or "Esquema de equipo"
+    return etiqueta
+
+
 def word(d, secciones, fotos, laminas, inspector, firmas):
     from docx import Document
     from docx.oxml import parse_xml, OxmlElement
+    from docx.oxml.ns import qn
     from docx.shared import Pt
     from docx.table import _Cell
     from PIL import Image
@@ -77,14 +116,13 @@ def word(d, secciones, fotos, laminas, inspector, firmas):
     pagina = doc.sections[0]
     pagina.page_width, pagina.page_height = Pt(612), Pt(792)
     pagina.left_margin = pagina.right_margin = Pt(36)
-    pagina.top_margin = pagina.bottom_margin = Pt(28.4)
+    pagina.top_margin, pagina.bottom_margin = Pt(28.4), Pt(28.35)
     estilo = doc.styles["Normal"]
-    estilo.font.name, estilo.font.size = "Calibri", Pt(11)
+    estilo.font.name, estilo.font.size = "Calibri Light", Pt(11)
     estilo.paragraph_format.space_after = Pt(0)
     estilo.paragraph_format.line_spacing = 1
     tabla = parse_xml(Path(__file__).with_name("tabla_clasica.xml").read_bytes())
     modelos = list(tabla.tr_lst)
-    # Las filas del encabezado, secciones y fotos conservan los anchos y bordes originales.
     for fila in modelos:
         tabla.remove(fila)
     plantilla = deepcopy(tabla)
@@ -93,68 +131,92 @@ def word(d, secciones, fotos, laminas, inspector, firmas):
     def agregar(indice):
         fila = deepcopy(modelos[indice])
         tabla.append(fila)
-        if indice >= 10:
+        if indice >= 9:
             fila.get_or_add_trPr().append(OxmlElement("w:cantSplit"))
         return [_Cell(c, doc) for c in fila.tc_lst]
 
-    def escribir(p, fuerte, texto="", centro=False, tam=11):
-        p.alignment = 1 if centro else 0
-        f = p.paragraph_format
-        f.space_before = f.space_after = Pt(2)
-        f.left_indent = f.right_indent = Pt(2)
+    def escribir(p, fuerte="", texto="", alinear=0, fuente="Calibri Light"):
+        p.alignment = alinear
         for valor, negrita in [(fuerte, True), (texto, False)]:
-            r = p.add_run(str(valor))
-            r.bold, r.font.size = negrita, Pt(tam)
+            if valor:
+                r = p.add_run(str(valor))
+                r.bold, r.font.name, r.font.size = negrita, fuente, Pt(11)
 
     def insertar(p, imagen, ancho, alto):
         with Image.open(BytesIO(imagen)) as im:
             factor = min(ancho/im.width, alto/im.height)
             p.add_run().add_picture(BytesIO(imagen), Pt(im.width*factor), Pt(im.height*factor))
 
-    escribir(agregar(0)[0].paragraphs[0], TITULO, centro=True, tam=13)
+    escribir(agregar(0)[0].paragraphs[0], TITULO, alinear=1)
     for i, valores in enumerate(encabezado(d), 1):
         for j, (celda, valor) in enumerate(zip(agregar(i), valores)):
-            escribir(celda.paragraphs[0], "" if j%2 else valor, valor if j%2 else "", tam=10)
-    for lineas in desarrollo(secciones):
-        celda = agregar(5)[0]
-        for i, (titulo, texto) in enumerate(lineas):
-            p = celda.add_paragraph() if i else celda.paragraphs[0]
-            escribir(p, titulo, texto)
-            p.paragraph_format.keep_with_next = not i
+            escribir(celda.paragraphs[0], "" if j%2 else valor, valor if j%2 else "",
+                     int((i,j) in ((1,3),(1,5),(2,5))))
+    for n, titulo, puntos in desarrollo(secciones):
+        celda = agregar(4+n)[0]
+        p = celda.paragraphs[0]
+        escribir(p, titulo, alinear=3)
+        p.paragraph_format.keep_with_next = bool(puntos)
+        celda.add_paragraph().paragraph_format.keep_with_next = bool(puntos)
+        for fuerte, texto, seguir in parrafos(n, puntos):
+            p = celda.add_paragraph()
+            escribir(p, fuerte, texto, 3)
+            p.paragraph_format.keep_with_next = seguir
 
-    def nueva_tabla():
-        nonlocal tabla
-        salto = doc.add_paragraph()
-        salto.paragraph_format.page_break_before = True
-        salto.paragraph_format.line_spacing = Pt(1)
-        tabla = deepcopy(plantilla)
-        doc._element.body.insert(-1, tabla)
-
-    for k, pares in enumerate(bloques(fotos)):
-        nueva_tabla()
-        escribir(agregar(9)[0].paragraphs[0], "5. Anexos:   1.- Registro Fotográfico" + (" (continuación)" if k else ""))
-        for par in pares:
-            imgs, pies = agregar(10), agregar(11)
-            for j, (imagen, texto) in enumerate(par):
-                p = imgs[j].paragraphs[0]
-                p.alignment = 1
-                p.paragraph_format.keep_with_next = True
-                insertar(p, imagen, 264, 188)
-                escribir(pies[j].paragraphs[0], "", texto, tam=10)
-    for filas in esquemas.hojas(laminas, d.get("distribucion")):
-        p = doc.add_paragraph()
-        p.paragraph_format.page_break_before = True
-        escribir(p, "5. Anexos:   " + ("2" if fotos else "1") + ".- Esquemas")
-        esquemas.tabla_word(doc, filas, 7.4, lambda p, img, w, h: insertar(p, img, w*72, h*72))
+    for tipo, contenido, salto, unico in anexos(d, fotos, laminas):
+        if salto:
+            p = doc.add_paragraph()
+            p.paragraph_format.page_break_before = True
+            p.paragraph_format.line_spacing = Pt(1)
+            tabla = deepcopy(plantilla)
+            doc._element.body.insert(-1, tabla)
+        if tipo == "fotos":
+            alto = alto_fotos(contenido, unico)
+            if unico:
+                escribir(agregar(9)[0].paragraphs[0], ANEXO)
+            for par in contenido:
+                imgs, pies = agregar(10), agregar(11)
+                for j, (imagen, texto) in enumerate(par):
+                    p = imgs[j].paragraphs[0]
+                    p.alignment = 1
+                    p.paragraph_format.keep_with_next = True
+                    insertar(p, imagen, FOTO[0], alto)
+                    pie = pies[j].paragraphs[0]
+                    escribir(pie, texto=texto, fuente="Calibri")
+                    pie.paragraph_format.line_spacing = Pt(13)
+        else:
+            for fila in contenido:
+                celdas = agregar(10 if len(fila)==2 else 9)
+                for celda, (_, imagen, etiqueta) in zip(celdas, fila):
+                    p = celda.paragraphs[0]
+                    escribir(p, texto=titulo_plano(etiqueta, unico), alinear=1, fuente="Calibri")
+                    p.paragraph_format.keep_with_next = True
+                    p = celda.add_paragraph()
+                    p.alignment = 1
+                    insertar(p, imagen, 265 if len(fila)==2 else 534, (520 if salto else 362)/len(contenido))
     for rol, persona, firma, medida in responsables(d, inspector, firmas):
         t = doc.add_table(rows=1, cols=2)
         t.style = "Table Grid"
+        t.autofit = False
         t.rows[0]._tr.get_or_add_trPr().append(OxmlElement("w:cantSplit"))
         izq, der = t.rows[0].cells
-        izq.width, der.width = Pt(104), Pt(436)
-        izq._tc.get_or_add_tcPr().append(parse_xml('<w:shd xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" w:fill="FFFFCC"/>'))
-        escribir(izq.paragraphs[0], rol)
-        escribir(der.paragraphs[0], "", persona)
+        for col, celda, ancho in zip(t.columns, (izq, der), FIRMA):
+            col.width = celda.width = Pt(ancho)
+            celda.vertical_alignment = 1
+            props = celda._tc.get_or_add_tcPr()
+            bordes = OxmlElement("w:tcBorders")
+            borde = OxmlElement("w:top")
+            for clave, val in [("val","single"), ("sz","24"), ("color",AZUL[1:])]:
+                borde.set(qn("w:"+clave),val)
+            bordes.append(borde)
+            props.append(bordes)
+            celda.paragraphs[0].paragraph_format.left_indent = Pt(-4)
+            celda.paragraphs[0].paragraph_format.right_indent = Pt(-4)
+        fondo = OxmlElement("w:shd")
+        fondo.set(qn("w:fill"), AMARILLO[1:])
+        izq._tc.get_or_add_tcPr().append(fondo)
+        escribir(izq.paragraphs[0], rol, fuente="Calibri")
+        escribir(der.paragraphs[0], persona, fuente="Calibri")
         if firma:
             insertar(der.add_paragraph(), firma, *medida)
     salida = BytesIO()
@@ -163,56 +225,92 @@ def word(d, secciones, fotos, laminas, inspector, firmas):
 
 
 def pdf(d, secciones, fotos, laminas, inspector, firmas):
-    """Render independiente para servidores sin Microsoft Word ni LibreOffice."""
     from reportlab.lib.styles import ParagraphStyle
-    from reportlab.platypus import SimpleDocTemplate, Paragraph, Table, PageBreak, Image
+    from reportlab.platypus import SimpleDocTemplate, Paragraph, Table, PageBreak, Image, Spacer
+    from xml.etree import ElementTree as ET
 
     salida = BytesIO()
     doc = SimpleDocTemplate(salida, pagesize=(612, 792), leftMargin=30, rightMargin=30,
-                            topMargin=22, bottomMargin=22, title=TITULO)
+                            topMargin=22.4, bottomMargin=22.35, title=TITULO)
     elementos = []
-    base = ParagraphStyle("cuerpo", fontName="Helvetica", fontSize=10, leading=12)
-    pie = ParagraphStyle("pie", parent=base, fontSize=9, leading=11)
-    centrado = ParagraphStyle("titulo", parent=base, fontSize=13, leading=16, alignment=1)
+    base = ParagraphStyle("cuerpo", fontName="Helvetica", fontSize=11, leading=13)
+    centrado = ParagraphStyle("centrado", parent=base, alignment=1)
+    justificado = ParagraphStyle("justificado", parent=base, alignment=4)
+    rotulo = ParagraphStyle("rotulo", parent=base, fontSize=9, leading=11)
 
     def par(texto, fuerte="", estilo=base):
+        if not texto and not fuerte:
+            return Spacer(1,13)
         return Paragraph(("<b>" + escape(str(fuerte)) + "</b>" + escape(str(texto))).replace("\n", "<br/>"), estilo)
 
-    def tabla(filas, anchos, extra=(), dividir=False):
-        estilo = [
-            ("GRID", (0, 0), (-1, -1), .45, "black"),
-            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-            ("LEFTPADDING", (0, 0), (-1, -1), 2),
-            ("RIGHTPADDING", (0, 0), (-1, -1), 2),
-            ("LINEBELOW", (0, -1), (-1, -1), 2, AZUL),
-        ]
+    def tabla(filas, anchos, extra=(), dividir=False, azul=False):
+        estilo = [("GRID", (0,0), (-1,-1), .5, "black"),
+                  ("VALIGN", (0,0), (-1,-1), "MIDDLE"),
+                  ("LEFTPADDING", (0,0), (-1,-1), 1),
+                  ("RIGHTPADDING", (0,0), (-1,-1), 1),
+                  ("TOPPADDING", (0,0), (-1,-1), 1.5),
+                  ("BOTTOMPADDING", (0,0), (-1,-1), 1.5)]
+        if azul:
+            estilo.append(("LINEBELOW", (0,-1), (-1,-1), 3, AZUL))
         elementos.append(Table(filas, colWidths=anchos, style=estilo+list(extra), splitInRow=int(dividir)))
 
-    tabla([[par("", TITULO, centrado)]], [540])
-    anchos = [[53, 115, 26, 81, 38, 60, 43, 124], [53, 115, 67, 243, 30, 32], [53, 487], [53, 487]]
-    for fila, medidas in zip(encabezado(d), anchos):
-        celdas = [par(v) if j%2 else par("", v, pie) for j, v in enumerate(fila)]
-        tabla([celdas], medidas, [("BACKGROUND", (j, 0), (j, 0), AMARILLO) for j in range(0,len(fila),2)], True)
-    for lineas in desarrollo(secciones):
-        contenido = [par(texto, titulo) for titulo, texto in lineas]
-        tabla([[contenido]], [540], dividir=True)
-    for k, pares in enumerate(bloques(fotos)):
-        elementos.append(PageBreak())
-        tabla([[par("", "5. Anexos:   1.- Registro Fotográfico" + (" (continuación)" if k else ""))]], [540])
-        for par_fotos in pares:
-            celdas = []
-            for imagen, texto in par_fotos:
-                img = Image(BytesIO(imagen), width=264, height=188, kind="proportional")
-                celdas.append([img, par(texto, estilo=pie)])
-            tabla([celdas + [""]*(2-len(celdas))], [270,270])
-    for filas in esquemas.hojas(laminas, d.get("distribucion")):
-        elementos.append(PageBreak())
-        tabla([[par("", "5. Anexos:   " + ("2" if fotos else "1") + ".- Esquemas")]], [540])
-        elementos.append(esquemas.tabla_pdf(filas, 540, 550, pie))
+    # Tomar los anchos de las mismas celdas del modelo de Word.
+    ns = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    filas_xml = ET.parse(Path(__file__).with_name("tabla_clasica.xml")).findall(ns+"tr")
+    def anchos(i):
+        pesos = [int(w.get(ns+"w")) for w in filas_xml[i].findall("./"+ns+"tc/"+ns+"tcPr/"+ns+"tcW")]
+        return [540 * w / sum(pesos) for w in pesos]
+
+    tabla([[par("", TITULO, centrado)]], [540], azul=True)
+    for i, fila in enumerate(encabezado(d), 1):
+        celdas = [par(v, estilo=centrado if (i,j) in ((1,3),(1,5),(2,5)) else base)
+                  if j%2 else par("", v, rotulo) for j,v in enumerate(fila)]
+        tabla([celdas], anchos(i), [("BACKGROUND", (j,0), (j,0), AMARILLO)
+                                   for j in range(0,len(fila),2)], True, True)
+    for n, titulo, puntos in desarrollo(secciones):
+        contenido = []
+        prefijo = "<b>" + escape(titulo) + "</b><br/><br/>"
+        for fuerte, texto, seguir in parrafos(n, puntos):
+            if not fuerte and not texto and not prefijo:
+                contenido.append(Spacer(1,13))
+                continue
+            linea = ("<b>" + escape(fuerte) + "</b>" if fuerte else "") + escape(texto)
+            if seguir:
+                prefijo += linea + "<br/>"
+            else:
+                contenido.append(Paragraph(prefijo + linea, justificado))
+                prefijo = ""
+        if prefijo:
+            contenido.append(Paragraph(prefijo, justificado))
+        tabla([[contenido]], [540], dividir=True, azul=n<=2)
+    for tipo, contenido, salto, unico in anexos(d, fotos, laminas):
+        if salto:
+            elementos.append(PageBreak())
+        if tipo == "fotos":
+            alto = alto_fotos(contenido, unico)
+            if unico:
+                tabla([[par("", ANEXO)]], [540])
+            for par_fotos in contenido:
+                imgs, pies = [], []
+                for imagen, texto in par_fotos:
+                    imgs.append(Image(BytesIO(imagen), width=FOTO[0], height=alto, kind="proportional"))
+                    pies.append(par(texto))
+                vacio = [""]*(2-len(imgs))
+                tabla([imgs+vacio, pies+vacio], anchos(10), [("ALIGN",(0,0),(-1,0),"CENTER")])
+                elementos[-1].splitByRow = 0
+        else:
+            for fila in contenido:
+                celdas = []
+                for _, imagen, etiqueta in fila:
+                    img = Image(BytesIO(imagen), width=265 if len(fila)==2 else 534,
+                                height=(520 if salto else 362)/len(contenido), kind="proportional")
+                    celdas.append([par(titulo_plano(etiqueta, unico), estilo=centrado), img])
+                tabla([celdas], anchos(10) if len(fila)==2 else [540], [("ALIGN",(0,0),(-1,0),"CENTER")])
     for rol, persona, firma, medida in responsables(d, inspector, firmas):
-        celda = [par(persona)]
+        celda = [par("", persona)]
         if firma:
-            celda.append(Image(BytesIO(firma), *medida))
-        tabla([[par("", rol, pie), celda]], [104,436], [("BACKGROUND", (0,0), (0,0), AMARILLO)])
+            celda.append(Image(BytesIO(firma), *medida, hAlign="LEFT"))
+        tabla([[par("", rol, rotulo), celda]], list(FIRMA),
+              [("BACKGROUND",(0,0),(0,0),AMARILLO), ("LINEABOVE",(0,0),(-1,0),3,AZUL)])
     doc.build(elementos)
     return salida.getvalue()

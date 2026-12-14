@@ -28,7 +28,7 @@ class ExportacionClasica(unittest.TestCase):
         documento = Document(BytesIO(datos["word"]))
         self.assertFalse(documento.inline_shapes)
         self.assertNotIn("C-707", documento._element.xml)
-        self.assertIn("20-08-2026", documento._element.xml)
+        self.assertIn("20/08/2026", documento._element.xml)
 
     def test_ambos_con_anexos(self):
         fotos = [(self.imagen, f"Sector {i}") for i in range(1, 8)]
@@ -49,3 +49,22 @@ class ExportacionClasica(unittest.TestCase):
         self.assertEqual(len(Document(BytesIO(clasico["word"])).inline_shapes), 9)
         nombres = [n for n, _, _ in archivo_visual.archivos("123", res, fotos, fotos, planos)]
         self.assertEqual(sum(n.endswith((".pdf", ".docx")) for n in nombres), 4)
+
+    def test_plantilla_empresa(self):
+        fotos = [(self.imagen, f"Vista {i}") for i in range(1, 15)]
+        args = (self.datos, {}, fotos, [(self.imagen, "")], "Inspector")
+        datos = exportacion.preparar(exportacion.CLASICO, "", args, None, None)["clasico"]
+        doc = Document(BytesIO(datos["word"]))
+        self.assertEqual(doc.styles["Normal"].font.name, "Calibri Light")
+        self.assertEqual(doc.styles["Normal"].font.size.pt, 11)
+        self.assertEqual(len(doc.inline_shapes), 15)
+        self.assertEqual(len(doc.tables[0].rows), 9)
+        self.assertIn("1. Antecedentes:", doc.tables[0].rows[5].cells[0].text)
+        self.assertIn("Esquema de equipo", doc.tables[-2].rows[-1].cells[0].text)
+        self.assertEqual(doc.tables[-1].cell(0, 0).text, "Elaborado Por:")
+        paginas = [p.extract_text() for p in PdfReader(BytesIO(datos["pdf"])).pages]
+        self.assertIn("Vista 6", paginas[-3])
+        self.assertIn("Vista 12", paginas[-2])
+        self.assertIn("Vista 14", paginas[-1])
+        self.assertIn("Esquema de equipo", paginas[-1])
+        self.assertIn("Inspector", paginas[-1])
