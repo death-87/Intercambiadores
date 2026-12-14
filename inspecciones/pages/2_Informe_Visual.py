@@ -4,7 +4,7 @@ from inspecciones import fotos_visuales as fv, archivo_visual
 from inspecciones.recursos import imagen_corporativa
 from inspecciones.configuracion import configuracion_google
 from inspecciones.archivos_drive import elegir_carpeta_informe
-from inspecciones.encabezado import encabezado_informe
+from inspecciones.encabezado import encabezado_informe, datos_envio, restaurar_envio
 from inspecciones import esquemas_visuales as ev, firmas_visuales as firmas_iv, distribucion_esquemas as de
 from inspecciones.anotaciones import boton_marcar, clave_foto, foto_marcada, recuperar_capas
 import io
@@ -71,7 +71,7 @@ def limpiar_editor():
     st.session_state["esquemas_manuales"] = set()
     st.session_state["capas_esquemas"] = {}
     st.session_state["fotos_manuales"] = set()
-    campos = {"marcas_visuales", "num_informe", "ot", "fecha", "unidad", "tag", "descripcion", "aca", "motivo", "alcance", "inspector_firma", "drive_link", "buscar_equipo", "unidad_selector", "unidad_manual", "chk_eliminar", "exportacion_visual", "informe_guardado_selector", "guardado_visual", "carpeta_imagenes_actual"}
+    campos = {"marcas_visuales", "num_informe", "ot", "fecha", "fecha_envio", "revision_informe", "unidad", "tag", "descripcion", "aca", "motivo", "alcance", "inspector_firma", "drive_link", "buscar_equipo", "unidad_selector", "unidad_manual", "chk_eliminar", "exportacion_visual", "informe_guardado_selector", "guardado_visual", "carpeta_imagenes_actual"}
     prefijos = ("cant_subpuntos_sec_", "tit_", "cont_", "img_resguardada_", "esq_resguardado_")
     for clave in list(st.session_state):
         if clave in campos or clave.startswith(prefijos):
@@ -431,6 +431,7 @@ def guardar_resguardo_informe(datos_encabezado, secciones_dinamicas, drive_link,
         capas = recuperar_capas(fotos, st.session_state.get("marcas_visuales", {}))
         if capas:
             secciones_serializables["_media"]["marcas"] = capas
+        secciones_serializables["_media"]["envio"] = datos_encabezado["envio"]
         secciones_json = json.dumps(secciones_serializables, ensure_ascii=False, separators=(",", ":"))
         if len(secciones_json.encode("utf-16-le")) // 2 > 50000:
             return False, "El informe supera el límite de Google Sheets. Reduce las marcas o el texto e inténtalo nuevamente."
@@ -517,6 +518,7 @@ def cargar_datos_informe(num_informe_sel):
                     esquemas_recuperados.extend(fv.leer_fotos(conectar_google_sheets(), sorted(ids_esquemas)))
                 esquemas_recuperados = restaurar_imagenes(esquemas_recuperados, media.get("esquemas"))
                 return {
+                    "envio": media.get("envio", {}),
                     "num_informe": f[0],
                     "ot": f[1] if len(f) > 1 else "",
                     "fecha": datetime.strptime(f[2], "%Y-%m-%d").date() if len(f) > 2 and f[2] else date.today(),
@@ -615,6 +617,8 @@ def generar_pdf_plantilla_inspeccion(datos_encabezado, secciones_dinamicas, imag
     data_enc = [
         [Paragraph("<b>N.º DE INFORME:</b>", cell_body), Paragraph(escape(str(datos_encabezado['num_informe'])), cell_body), Paragraph("<b>OT:</b>", cell_body), Paragraph(escape(str(datos_encabezado['ot'])), cell_body)],
         [Paragraph("<b>FECHA:</b>", cell_body), Paragraph(datos_encabezado['fecha'].strftime("%d/%m/%Y"), cell_body), Paragraph("<b>UNIDAD:</b>", cell_body), Paragraph(escape(str(datos_encabezado['unidad'])), cell_body)],
+        [Paragraph("<b>FECHA ENVÍO:</b>", cell_body), Paragraph(datos_encabezado["envio"]["fecha_envio"], cell_body),
+         Paragraph("<b>REVISIÓN:</b>", cell_body), Paragraph(str(datos_encabezado["envio"]["revision_informe"]), cell_body)],
         [Paragraph("<b>TAG:</b>", cell_body), Paragraph(escape(str(datos_encabezado['tag'])), cell_body), Paragraph("<b>DESCRIPCIÓN:</b>", cell_body), Paragraph(escape(str(datos_encabezado['descripcion'])), cell_body)],
         [Paragraph("<b>ACA:</b>", cell_body), Paragraph(escape(str(datos_encabezado['aca'])), cell_body), Paragraph("<b>MOTIVO:</b>", cell_body), Paragraph(escape(str(datos_encabezado['motivo'])), cell_body)],
     ]
@@ -809,13 +813,14 @@ def generar_word_plantilla_inspeccion(datos_encabezado, secciones_dinamicas, ima
     run_title.font.size = Pt(15)
     run_title.font.color.rgb = RGBColor(0x1E, 0x3A, 0x8A)
 
-    table = doc.add_table(rows=5, cols=4)
+    table = doc.add_table(rows=6, cols=4)
     table.alignment = WD_TABLE_ALIGNMENT.CENTER
     table.style = 'Table Grid'
 
     fields = [
         ("N.º DE INFORME:", datos_encabezado['num_informe'], "OT:", datos_encabezado['ot']),
         ("FECHA:", datos_encabezado['fecha'].strftime("%d/%m/%Y"), "UNIDAD:", datos_encabezado['unidad']),
+        ("FECHA ENVÍO:", datos_encabezado["envio"]["fecha_envio"], "REVISIÓN:", str(datos_encabezado["envio"]["revision_informe"])),
         ("TAG:", datos_encabezado['tag'], "DESCRIPCIÓN:", datos_encabezado['descripcion']),
         ("ACA:", datos_encabezado['aca'], "MOTIVO:", datos_encabezado['motivo']),
     ]
@@ -854,7 +859,7 @@ def generar_word_plantilla_inspeccion(datos_encabezado, secciones_dinamicas, ima
         r.font.name = "Calibri"
         r.font.size = Pt(10)
 
-    row_alcance = table.rows[4]
+    row_alcance = table.rows[len(fields)]
     set_cell_background(row_alcance.cells[0], "F3F4F6")
     p0 = row_alcance.cells[0].paragraphs[0]
     p0.paragraph_format.space_before = Pt(1)
@@ -1104,6 +1109,7 @@ if btn_cargar:
             st.session_state['num_informe'] = datos_cargados['num_informe']
             st.session_state['ot'] = datos_cargados['ot']
             st.session_state['fecha'] = datos_cargados['fecha']
+            restaurar_envio(st.session_state, datos_cargados.get("envio", {}))
             st.session_state['unidad'] = datos_cargados['unidad']
             st.session_state['unidad_selector'] = datos_cargados['unidad'] if datos_cargados['unidad'] in LISTA_PLANTAS else ""
             st.session_state['unidad_manual'] = "" if datos_cargados['unidad'] in LISTA_PLANTAS else datos_cargados['unidad']
@@ -1280,6 +1286,7 @@ inspector_firma = st.selectbox("👷‍♂️ Elaborado por:", [""] + LISTA_INSP
 
 responsables_iv, firmas_adjuntas = firmas_iv.panel(inspector_firma, num_informe, tag)
 datos_encabezado = {
+    "envio": datos_envio(),
     "responsables": responsables_iv,
     "distribucion": distribucion,
     'num_informe': num_informe,
