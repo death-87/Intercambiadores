@@ -1,7 +1,7 @@
 from inspecciones.recursos import imagen_corporativa
 from inspecciones.configuracion import configuracion_google
 from inspecciones.archivos_drive import elegir_carpeta_informe
-from inspecciones.encabezado import encabezado_informe, datos_envio, restaurar_envio
+from inspecciones.encabezado import encabezado_informe, datos_envio, restaurar_envio, campos_faltantes_exportacion
 import io
 import re
 import json
@@ -1462,8 +1462,9 @@ contenido_actual = json.dumps({"datos": datos_encabezado, "secciones": secciones
     "inspector": inspector_firma, "carpeta": drive_folder_input}, default=str, sort_keys=True, ensure_ascii=False)
 huella = hashlib.sha256(contenido_actual.encode("utf-8")).hexdigest()
 if st.button("Preparar PDF y Word", type="primary", disabled=not carpeta_coherente):
-    if not num_informe.strip() or not tag.strip() or not inspector_firma:
-        st.warning("Completa número de informe, TAG y responsable antes de exportar.")
+    faltantes = campos_faltantes_exportacion(num_informe, tag, inspector_firma)
+    if faltantes:
+        st.warning("Antes de exportar, completa " + ", ".join(faltantes) + ".")
     else:
         try:
             with st.spinner("Preparando documentos..."):

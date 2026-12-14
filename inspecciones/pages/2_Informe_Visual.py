@@ -4,7 +4,7 @@ from inspecciones import fotos_visuales as fv, archivo_visual
 from inspecciones.recursos import imagen_corporativa
 from inspecciones.configuracion import configuracion_google
 from inspecciones.archivos_drive import elegir_carpeta_informe
-from inspecciones.encabezado import encabezado_informe, datos_envio, restaurar_envio
+from inspecciones.encabezado import encabezado_informe, datos_envio, restaurar_envio, campos_faltantes_exportacion
 from inspecciones import esquemas_visuales as ev, firmas_visuales as firmas_iv, distribucion_esquemas as de
 from inspecciones.anotaciones import boton_marcar, clave_foto, foto_marcada, recuperar_capas
 import io
@@ -1332,8 +1332,9 @@ if fotos_originales:
         st.download_button("Descargar fotos y títulos", zip_actual[1], f"Fotos_{archivo_zip}.zip", "application/zip")
 st.caption("Prepara PDF y Word para archivar la carpeta por equipo o número de informe, en ZIP o en una unidad compartida de Drive.")
 if st.button("Preparar PDF y Word", type="primary", disabled=not carpeta_coherente):
-    if not num_informe.strip() or not tag.strip() or not inspector_firma:
-        st.warning("Completa número de informe, TAG y responsable antes de exportar.")
+    faltantes = campos_faltantes_exportacion(num_informe, tag, inspector_firma)
+    if faltantes:
+        st.warning("Antes de exportar, completa " + ", ".join(faltantes) + ".")
     else:
         try:
             with st.spinner("Preparando documentos..."):

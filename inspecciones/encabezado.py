@@ -29,7 +29,7 @@ def encabezado_informe(df_equipos, plantas, estado, clave=str):
         with st.container(horizontal=True, gap="small"):
             numero = st.text_input("N.º de informe", key=clave("num_informe"), placeholder="IV-2026-001", width=140)
             fecha = st.date_input("FECHA INSPECCIÓN", key=clave("fecha"), value=date.today(), format="DD-MM-YYYY", width=165)
-            tag = st.text_input("TAG", key=clave("tag"), placeholder="C-1302", width=120)
+            tag = st.text_input("TAG", key=clave("tag"), placeholder="TAG o Varios", width=150)
             aca = st.text_input("ACA", key=clave("aca"), placeholder="ACA-2026", width=118)
             ot = st.text_input("OT", key=clave("ot"), placeholder="45001234", width=124)
 
@@ -44,9 +44,16 @@ def encabezado_informe(df_equipos, plantas, estado, clave=str):
                                         placeholder="Columna de Fraccionamiento", width=294)
             motivo = st.text_input("Motivo", key=clave("motivo"),
                                    placeholder="Inspección programada", width=222)
+        unidad_final = unidad_manual.strip() or unidad_select.strip()
+        tag = tag.strip()
+        if not tag and unidad_final:
+            tag = "Varios"
+            st.caption(f"El informe se guardará y exportará con TAG «Varios» para {unidad_final}.")
+        elif not tag:
+            st.caption("Para varios equipos, escribe «Varios» en TAG o indica solo la unidad o planta.")
         alcance = st.text_area("Alcance", key=clave("alcance"), height=70, width=834,
                                placeholder="Describe el alcance de la inspección")
-    return numero, fecha, tag, aca, ot, unidad_manual.strip() or unidad_select, descripcion, motivo, alcance
+    return numero, fecha, tag, aca, ot, unidad_final, descripcion, motivo, alcance
 
 
 def datos_envio(clave=str):
@@ -65,3 +72,7 @@ def restaurar_envio(estado, envio):
     estado.pop("fecha_envio", None)
     if envio.get("fecha_envio"):
         estado["fecha_envio"] = datetime.strptime(envio["fecha_envio"], "%d/%m/%Y").date()
+
+def campos_faltantes_exportacion(numero, tag, responsable):
+    campos = (("número de informe", numero), ("TAG o unidad/planta", tag), ("responsable", responsable))
+    return [nombre for nombre, valor in campos if not (valor or "").strip()]
