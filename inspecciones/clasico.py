@@ -159,6 +159,8 @@ def word(d, secciones, fotos, laminas, inspector, firmas):
         if puntos:
             lineas.append(("", "", True))
         lineas.extend(parrafos(n, puntos))
+        if puntos:
+            lineas.append(("", "", False))
         for indice, (fuerte, texto, seguir) in enumerate(lineas):
             celda = agregar(4+n)[0]
             celda.vertical_alignment = 0
@@ -182,8 +184,17 @@ def word(d, secciones, fotos, laminas, inspector, firmas):
             fmt.keep_together = False
             fmt.keep_with_next = seguir
             fmt.widow_control = True
-            if not puntos:
-                fmt.space_after = Pt(13)
+            # Word contrae las filas vacias que incluyen hideMark.
+            if not fuerte and not texto:
+                for marca in celda._tc.xpath("./w:tcPr/w:hideMark"):
+                    celda._tc.tcPr.remove(marca)
+                altura = OxmlElement("w:trHeight")
+                altura.set(qn("w:val"), "270")
+                altura.set(qn("w:hRule"), "exact")
+                fila.get_or_add_trPr().append(altura)
+                fmt.line_spacing = Pt(13.5)
+            elif not puntos:
+                fmt.space_after = Pt(13.5)
 
     for tipo, contenido, salto, unico in anexos(d, fotos, laminas):
         if salto:
@@ -303,7 +314,8 @@ def pdf(d, secciones, fotos, laminas, inspector, firmas):
                 contenido.append(Paragraph(prefijo + linea, justificado))
                 prefijo = ""
         if prefijo:
-            contenido.append(Paragraph(prefijo, justificado))
+            contenido.append(par("", titulo, justificado))
+        contenido.append(Spacer(1, 13))
         tabla([[contenido]], [540], dividir=True, azul=n<=2)
     for tipo, contenido, salto, unico in anexos(d, fotos, laminas):
         if salto:

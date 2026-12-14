@@ -86,3 +86,20 @@ class ExportacionClasica(unittest.TestCase):
         self.assertEqual(tabla.rows[5]._tr.xpath(".//w:tcBorders/w:bottom/@w:val"), ["nil"])
         self.assertEqual(tabla.rows[6]._tr.xpath(".//w:tcBorders/w:top/@w:val"), ["nil"])
         self.assertIn("1. Antecedentes:", PdfReader(BytesIO(datos["pdf"])).pages[0].extract_text())
+
+    def test_linea_libre_despues_de_titulo_y_subpuntos(self):
+        secciones = {1: dict(titulo="Antecedentes", subpuntos=[
+            dict(titulo="Origen", contenido="Primer texto.\n\n"),
+            dict(titulo="Referencia", contenido="Segundo texto.")])}
+        args = (self.datos, secciones, [], [], "Inspector")
+        datos = exportacion.preparar(exportacion.CLASICO, "", args, None, None)["clasico"]
+        tabla = Document(BytesIO(datos["word"])).tables[0]
+        for i in (6, 9, 12):
+            fila = tabla.rows[i]
+            self.assertEqual(fila.cells[0].text, "")
+            self.assertEqual(fila._tr.xpath("./w:trPr/w:trHeight/@w:val"), ["270"])
+            self.assertFalse(fila._tr.xpath(".//w:hideMark"))
+        self.assertEqual(tabla.cell(7, 0).text, "1.1 Origen")
+        self.assertEqual(tabla.cell(8, 0).text, "Primer texto.")
+        self.assertEqual(tabla.cell(10, 0).text, "1.2 Referencia")
+        self.assertEqual(tabla.cell(13, 0).text, "2. Conclusiones:")
