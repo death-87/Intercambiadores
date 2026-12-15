@@ -8,6 +8,8 @@ from xml.sax.saxutils import escape
 from . import distribucion_esquemas as esquemas, firmas_visuales
 
 TITULO = "INFORME DE INSPECCIÓN VISUAL"
+LOGO = Path(__file__).with_name("logo.png")
+CAJA_LOGO = (120, 42)  # puntos, manteniendo la proporción original
 AZUL = "#4472C4"
 AMARILLO = "#FFFFCC"
 
@@ -158,7 +160,13 @@ def word(d, secciones, fotos, laminas, inspector, firmas):
             factor = min(ancho/im.width, alto/im.height)
             p.add_run().add_picture(BytesIO(imagen), Pt(im.width*factor), Pt(im.height*factor))
 
-    escribir(agregar(0)[0].paragraphs[0], TITULO, alinear=1)
+    cabecera = agregar(0)[0]
+    logo = cabecera.paragraphs[0]
+    logo.alignment = 1
+    logo.paragraph_format.space_before = Pt(3)
+    logo.paragraph_format.keep_with_next = True
+    insertar(logo, LOGO.read_bytes(), *CAJA_LOGO)
+    escribir(cabecera.add_paragraph(), TITULO, alinear=1)
     for i, valores in enumerate(encabezado(d), 1):
         for j, (celda, valor) in enumerate(zip(agregar(i), valores)):
             escribir(celda.paragraphs[0], "" if j%2 else valor, valor if j%2 else "",
@@ -317,7 +325,8 @@ def pdf(d, secciones, fotos, laminas, inspector, firmas):
         pesos = [int(w.get(ns+"w")) for w in filas_xml[i].findall("./"+ns+"tc/"+ns+"tcPr/"+ns+"tcW")]
         return [540 * w / sum(pesos) for w in pesos]
 
-    tabla([[par("", TITULO, centrado)]], [540], azul=True)
+    logo = Image(str(LOGO), width=CAJA_LOGO[0], height=CAJA_LOGO[1], kind="proportional")
+    tabla([[[logo, Spacer(1, 3), par("", TITULO, centrado)]]], [540], [("ALIGN", (0,0), (0,0), "CENTER")], azul=True)
     for i, fila in enumerate(encabezado(d), 1):
         celdas = [par(v, estilo=centrado if (i,j) in ((1,3),(1,5),(2,5)) else base)
                   if j%2 else par("", v, rotulo) for j,v in enumerate(fila)]

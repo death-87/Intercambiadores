@@ -26,7 +26,12 @@ class ExportacionClasica(unittest.TestCase):
         datos = resultado["clasico"]
         self.assertEqual(datos["nombre"], "IV_123_Varios_URA-3_02092026_Rev.2")
         documento = Document(BytesIO(datos["word"]))
-        self.assertFalse(documento.inline_shapes)
+        self.assertEqual(len(documento.inline_shapes), 1)
+        cabecera = documento.tables[0].cell(0, 0)
+        self.assertTrue(cabecera.paragraphs[0]._p.xpath(".//w:drawing"))
+        self.assertEqual(cabecera.paragraphs[1].text, "INFORME DE INSPECCIÓN VISUAL")
+        paginas = PdfReader(BytesIO(datos["pdf"])).pages
+        self.assertEqual(len(paginas[0].images), 1)
         self.assertNotIn("C-707", documento._element.xml)
         self.assertIn("20/08/2026", documento._element.xml)
 
@@ -46,7 +51,7 @@ class ExportacionClasica(unittest.TestCase):
         self.assertIn("Sector 6", paginas[inicio])
         self.assertIn("Sector 7", paginas[inicio+1])
         self.assertIn("Fin del bloque", " ".join(" ".join(paginas).split()))
-        self.assertEqual(len(Document(BytesIO(clasico["word"])).inline_shapes), 9)
+        self.assertEqual(len(Document(BytesIO(clasico["word"])).inline_shapes), 10)
         nombres = [n for n, _, _ in archivo_visual.archivos("123", res, fotos, fotos, planos)]
         self.assertEqual(sum(n.endswith((".pdf", ".docx")) for n in nombres), 4)
 
@@ -57,7 +62,7 @@ class ExportacionClasica(unittest.TestCase):
         doc = Document(BytesIO(datos["word"]))
         self.assertEqual(doc.styles["Normal"].font.name, "Calibri Light")
         self.assertEqual(doc.styles["Normal"].font.size.pt, 11)
-        self.assertEqual(len(doc.inline_shapes), 15)
+        self.assertEqual(len(doc.inline_shapes), 16)
         self.assertEqual(len(doc.tables[0].rows), 9)
         self.assertIn("1. Antecedentes:", doc.tables[0].rows[5].cells[0].text)
         self.assertIn("Esquema de equipo", doc.tables[-2].rows[-1].cells[0].text)
