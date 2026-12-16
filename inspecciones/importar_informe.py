@@ -6,6 +6,8 @@ import unicodedata
 
 import streamlit as st
 
+from inspecciones.agregar_equipo import modo_agregar, mostrar_agregado
+
 
 CAMPOS = {"TAG": "tag", "Unidad / Planta": "unidad", "Descripción": "descripcion",
           "Motivo": "motivo", "Alcance": "alcance"}
@@ -42,7 +44,8 @@ def normalizar(texto):
                             if not unicodedata.combining(c)).split())
 
 
-def analizar(texto):
+def analizar(texto, *, agregar=False):
+    inicio = {}
     if len(texto) > 50000 or re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", texto):
         raise ValueError("Usa texto válido de hasta 50.000 caracteres.")
     etiquetas = {normalizar(k): v for k, v in CAMPOS.items()}
@@ -69,7 +72,8 @@ def analizar(texto):
             continue
         sub = re.fullmatch(r"(\d+)\.(\d+)[.)]?\s+(.+)", limpio)
         if sub:
-            if seccion != int(sub[1]) or int(sub[2]) != len(secciones[seccion]) + 1:
+            primero = inicio.setdefault(seccion, int(sub[2]) if agregar else 1)
+            if seccion != int(sub[1]) or primero < 1 or int(sub[2]) != len(secciones[seccion]) + primero:
                 raise ValueError(f"Línea {n}: revisa la sección y la numeración consecutiva de los subpuntos.")
             punto = {"titulo": sub[3].strip(), "contenido": ""}
             secciones[seccion].append(punto)
@@ -128,6 +132,9 @@ def importar_informe(plantas):
         st.caption("Usa un borrador numerado como la plantilla. El texto se procesa sin consultar una IA externa.")
         st.download_button("Descargar plantilla TXT", PLANTILLA.encode("utf-8-sig"),
                            "Plantilla_JNDigital.txt", "text/plain", key="ia_plantilla")
+        agregar = modo_agregar("ia")
+        if agregar:
+            st.caption("Incluye solo las secciones necesarias. Usa números consecutivos dentro de cada sección. La vista previa indica la numeración final.")
         modo = st.radio("Origen del borrador", ["Subir TXT", "Pegar texto"], horizontal=True, key="ia_modo")
         if modo == "Subir TXT":
             archivo = st.file_uploader("Borrador del informe (.txt)", type=["txt"], key="ia_archivo")
@@ -146,9 +153,15 @@ def importar_informe(plantas):
         if not texto.strip():
             return
         try:
-            datos, secciones = analizar(texto)
+            datos, secciones = analizar(texto, agregar=agregar)
         except ValueError as error:
             st.error(str(error))
+            return
+        if agregar:
+            if datos:
+                st.text("Origen · " + " · ".join(str(datos[k]) for k in ("tag", "unidad") if k in datos))
+            mostrar_agregado({n: [(p["titulo"], p["contenido"]) for p in lista]
+                              for n, lista in secciones.items()}, "ia")
             return
         total = sum(map(len, secciones.values()))
         st.markdown(f"**Vista previa · {len(secciones)} secciones · {total} subpuntos**")
