@@ -1156,6 +1156,8 @@ if btn_eliminar:
 st.markdown("---")
 
 importar_informe(LISTA_PLANTAS)
+from inspecciones.maestro_uniones import importar_maestro
+importar_maestro(LISTA_PLANTAS)
 
 # 1. ENCABEZADO E IDENTIFICACIÓN
 (num_informe, fecha, tag, aca, ot, unidad_final, descripcion, motivo, alcance) = encabezado_informe(
