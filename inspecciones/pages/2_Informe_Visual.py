@@ -1,3 +1,4 @@
+from inspecciones.temas import editar_temas, leer_punto, numerados, restaurar
 from inspecciones import exportacion
 from xml.sax.saxutils import escape
 from inspecciones.importar_informe import importar_informe
@@ -73,7 +74,7 @@ def limpiar_editor():
     st.session_state["capas_esquemas"] = {}
     st.session_state["fotos_manuales"] = set()
     campos = {"marcas_visuales", "num_informe", "ot", "fecha", "fecha_envio", "revision_informe", "unidad", "tag", "descripcion", "aca", "motivo", "alcance", "inspector_firma", "drive_link", "buscar_equipo", "unidad_selector", "unidad_manual", "chk_eliminar", "exportacion_visual", "informe_guardado_selector", "guardado_visual", "carpeta_imagenes_actual"}
-    prefijos = ("cant_subpuntos_sec_", "tit_", "cont_", "img_resguardada_", "esq_resguardado_")
+    prefijos = ("cant_temas_", "cant_subpuntos_sec_", "tit_", "cont_", "img_resguardada_", "esq_resguardado_")
     for clave in list(st.session_state):
         if clave in campos or clave.startswith(prefijos):
             del st.session_state[clave]
@@ -648,11 +649,11 @@ def generar_pdf_plantilla_inspeccion(datos_encabezado, secciones_dinamicas, imag
         subpuntos = sec_info['subpuntos']
         if subpuntos:
             story.append(Paragraph(f"{sec_num}. {sec_info['titulo']}", sec_heading_style))
-            for idx, sub in enumerate(subpuntos, start=1):
-                num_sub = f"{sec_num}.{idx}"
+            for num_sub, sub in numerados(sec_num, subpuntos):
                 titulo_sub = f"{num_sub} {sub['titulo']}" if sub['titulo'] else num_sub
                 story.append(Paragraph(escape(titulo_sub), subsec_heading_style))
-                story.append(Paragraph(escape(sub['contenido'] or "-").replace("\n", "<br/>"), text_style))
+                if sub["contenido"] or not sub.get("temas"):
+                    story.append(Paragraph(escape(sub['contenido'] or "-").replace("\n", "<br/>"), text_style))
 
     extra_firmas = firmas_iv.extra(datos_encabezado.get("responsables", {}), firmas)
     # 5. REGISTROS FOTOGRÁFICOS
@@ -898,8 +899,7 @@ def generar_word_plantilla_inspeccion(datos_encabezado, secciones_dinamicas, ima
             r_sec.font.size = Pt(12)
             r_sec.font.color.rgb = RGBColor(0x1E, 0x3A, 0x8A)
 
-            for idx, sub in enumerate(subpuntos, start=1):
-                num_sub = f"{sec_num}.{idx}"
+            for num_sub, sub in numerados(sec_num, subpuntos):
                 titulo_sub = f"{num_sub} {sub['titulo']}" if sub['titulo'] else num_sub
 
                 p_subsec = doc.add_paragraph()
@@ -912,6 +912,8 @@ def generar_word_plantilla_inspeccion(datos_encabezado, secciones_dinamicas, ima
                 r_subsec.font.size = Pt(11)
                 r_subsec.font.color.rgb = RGBColor(0x61, 0x9B, 0x40)
 
+                if sub.get("temas") and not sub["contenido"]:
+                    continue
                 p_cont = doc.add_paragraph()
                 p_cont.paragraph_format.space_before = Pt(1)
                 p_cont.paragraph_format.space_after = Pt(3)
@@ -1127,8 +1129,7 @@ if btn_cargar:
                 sub_list = sec_loaded.get(s_num, {}).get('subpuntos', [])
                 st.session_state[f"cant_subpuntos_sec_{s_num}"] = len(sub_list)
                 for idx, sub in enumerate(sub_list, start=1):
-                    st.session_state[f"tit_{s_num}_{idx}"] = sub.get("titulo", "")
-                    st.session_state[f"cont_{s_num}_{idx}"] = sub.get("contenido", "")
+                    restaurar(st.session_state, s_num, idx, sub)
 
             st.session_state["marcas_visuales"] = datos_cargados["marcas_visuales"]
             st.session_state["imagenes_cargadas_resguardo"] = datos_cargados["imagenes_procesadas"]
@@ -1168,6 +1169,7 @@ importar_maestro(LISTA_PLANTAS)
 st.markdown("---")
 st.markdown("#### Desarrollo de Secciones Técnicas (Subíndices Opcionales)")
 
+st.caption("Usa un subpunto por equipo y agrega temas como Soportes, Roscas o Puesta a tierra. El contenido general del equipo es opcional.")
 secciones_base = {
     1: "ANTECEDENTES",
     2: "CONCLUSIONES",
@@ -1179,6 +1181,8 @@ secciones_dinamicas = {}
 
 for num_sec, tit_sec in secciones_base.items():
     with st.expander(f"📌 {num_sec}. {tit_sec}", expanded=(num_sec == 1)):
+        if num_sec == 4:
+            st.caption("Para varios equipos, registra las medidas comunes en 4.1 y usa 4.2, 4.3 y siguientes para cada TAG. Agrega temas para detallar las acciones.")
         key_count = f"cant_subpuntos_sec_{num_sec}"
         if key_count not in st.session_state:
             st.session_state[key_count] = 0
@@ -1187,6 +1191,7 @@ for num_sec, tit_sec in secciones_base.items():
         with col_b1:
             if st.button(f"➕ Agregar subpunto {num_sec}.x", key=f"btn_add_{num_sec}"):
                 st.session_state[key_count] += 1
+                restaurar(st.session_state, num_sec, st.session_state[key_count], {})
                 st.rerun()
         with col_b2:
             if st.session_state[key_count] > 0:
@@ -1204,11 +1209,12 @@ for num_sec, tit_sec in secciones_base.items():
             sub_num_str = f"{num_sec}.{i}"
             c_t, c_c = st.columns([1.5, 3])
             with c_t:
-                tit_sub = st.text_input(f"Título ({sub_num_str}):", placeholder="Ej: Antecedentes generales", key=f"tit_{num_sec}_{i}")
+                st.text_input(f"Título ({sub_num_str}):", placeholder="Ej: Antecedentes generales", key=f"tit_{num_sec}_{i}")
             with c_c:
-                cont_sub = st.text_area(f"Contenido ({sub_num_str}):", placeholder="Detalle...", height=70, key=f"cont_{num_sec}_{i}")
+                st.text_area(f"Contenido ({sub_num_str}):", placeholder="Detalle...", height=70, key=f"cont_{num_sec}_{i}")
 
-            subpuntos_list.append({"titulo": tit_sub, "contenido": cont_sub})
+            editar_temas(num_sec, i)
+            subpuntos_list.append(leer_punto(st.session_state, num_sec, i))
 
         secciones_dinamicas[num_sec] = {
             "titulo": tit_sec,

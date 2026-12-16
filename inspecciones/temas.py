@@ -1,0 +1,61 @@
+"""Temas opcionales dentro de un subpunto del informe visual."""
+
+
+def numerados(seccion, puntos, inicio=1):
+    for i, punto in enumerate(puntos, inicio):
+        yield f"{seccion}.{i}", punto
+        for j, tema in enumerate(punto.get("temas", []), 1):
+            yield f"{seccion}.{i}.{j}", tema
+
+
+def restaurar(estado, n, i, punto):
+    base = f"{n}_{i}"
+    temas = punto.get("temas", [])
+    estado[f"cant_temas_{base}"] = len(temas)
+    for j, item in enumerate([punto, *temas]):
+        sufijo = f"{base}_{j}" if j else base
+        estado[f"tit_{sufijo}"] = item.get("titulo", "")
+        estado[f"cont_{sufijo}"] = item.get("contenido", "")
+
+
+def leer_punto(estado, n, i):
+    base = f"{n}_{i}"
+
+    def leer(sufijo):
+        return dict(titulo=estado.get(f"tit_{sufijo}", ""),
+                    contenido=estado.get(f"cont_{sufijo}", ""))
+
+    punto = leer(base)
+    cantidad = estado.get(f"cant_temas_{base}", 0)
+    if cantidad:
+        punto["temas"] = [leer(f"{base}_{j}") for j in range(1, cantidad + 1)]
+    return punto
+
+
+def editar_temas(n, i):
+    import streamlit as st
+    estado = st.session_state
+    base = f"{n}_{i}"
+    clave = f"cant_temas_{base}"
+    cantidad = estado.get(clave, 0)
+
+    def agregar():
+        nuevo = estado.get(clave, 0) + 1
+        estado[clave] = nuevo
+        estado[f"tit_{base}_{nuevo}"] = ""
+        estado[f"cont_{base}_{nuevo}"] = ""
+        estado.pop("exportacion_visual", None)
+
+    def quitar():
+        estado[clave] -= 1
+        estado.pop("exportacion_visual", None)
+
+    for j in range(1, cantidad + 1):
+        numero = f"{n}.{i}.{j}"
+        _, izq, der = st.columns([0.25, 1.5, 3])
+        izq.text_input(f"Tema ({numero})", key=f"tit_{base}_{j}", placeholder="Ej. Soportes")
+        der.text_area(f"Detalle ({numero})", key=f"cont_{base}_{j}", height=90)
+    izq, der = st.columns(2)
+    izq.button(f"＋ Agregar tema {n}.{i}.{cantidad+1}", key=f"tema_add_{base}", on_click=agregar)
+    if cantidad:
+        der.button(f"Quitar tema {n}.{i}.{cantidad}", key=f"tema_del_{base}", on_click=quitar)

@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 from xml.sax.saxutils import escape
 
+from .temas import numerados
 from . import distribucion_esquemas as esquemas, firmas_visuales
 
 TITULO = "INFORME DE INSPECCIÓN VISUAL"
@@ -50,12 +51,12 @@ def desarrollo(secciones):
 
 
 def parrafos(n, puntos):
-    for j, punto in enumerate(puntos, 1):
+    for numero, punto in numerados(n, puntos):
         subtitulo = (punto.get("titulo") or "").strip()
         lineas = (punto.get("contenido") or "").strip().splitlines()
-        if j > 1 and (subtitulo or lineas):
+        if numero != f"{n}.1" and numero.count(".") == 1 and (subtitulo or lineas):
             yield "", "", False
-        yield f"{n}.{j} ", subtitulo or (lineas.pop(0) if lineas else ""), bool(lineas)
+        yield f"{numero} ", subtitulo or (lineas.pop(0) if lineas else ""), bool(lineas or punto.get("temas"))
         for linea in lineas:
             yield "", linea, False
 

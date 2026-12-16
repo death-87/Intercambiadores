@@ -6,6 +6,7 @@ import unicodedata
 
 import streamlit as st
 
+from inspecciones.temas import restaurar, numerados
 from inspecciones.agregar_equipo import modo_agregar, mostrar_agregado
 
 
@@ -19,7 +20,10 @@ Motivo: [motivo]
 Alcance: [alcance]
 
 1. Antecedentes
-1.1 [Título]
+1.1 [Equipo]
+1.1.1 Soportes
+[Contenido]
+1.1.2 Roscas
 [Contenido]
 
 2. Conclusiones
@@ -34,8 +38,16 @@ Alcance: [alcance]
 [Contenido]
 
 4. Recomendaciones
-4.1 [Título]
-[Contenido]
+4.1 Recomendaciones generales de planta
+[Medidas comunes a todos los equipos]
+4.2 [Equipo]
+4.2.1 Soportes y anclajes
+[Acción específica]
+4.2.2 Conexiones roscadas
+[Acción específica]
+4.3 [Segundo equipo]
+4.3.1 Puesta a tierra
+[Acción específica]
 """
 
 
@@ -70,6 +82,17 @@ def analizar(texto, *, agregar=False):
             secciones[num] = []
             seccion, campo, punto = num, None, None
             continue
+        tema = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)[.)]?\s+(.+)", limpio)
+        if tema:
+            if (not punto or seccion != int(tema[1])
+                    or int(tema[2]) != inicio[seccion] + len(secciones[seccion]) - 1):
+                raise ValueError(f"Línea {n}: coloca el tema debajo de su subpunto.")
+            temas = secciones[seccion][-1].setdefault("temas", [])
+            if int(tema[3]) != len(temas) + 1:
+                raise ValueError(f"Línea {n}: numera los temas de cada equipo desde 1 y sin saltos.")
+            punto = {"titulo": tema[4].strip(), "contenido": ""}
+            temas.append(punto)
+            continue
         sub = re.fullmatch(r"(\d+)\.(\d+)[.)]?\s+(.+)", limpio)
         if sub:
             primero = inicio.setdefault(seccion, int(sub[2]) if agregar else 1)
@@ -99,10 +122,10 @@ def analizar(texto, *, agregar=False):
     for num, lista in secciones.items():
         if not lista:
             raise ValueError(f"Faltan subpuntos en {num}. {SECCIONES[num-1]}.")
-        for i, p in enumerate(lista, 1):
+        for numero, p in numerados(num, lista, inicio[num]):
             p["contenido"] = p["contenido"].strip()
-            if not p["contenido"]:
-                raise ValueError(f"Falta el contenido de {num}.{i}.")
+            if not p["contenido"] and not p.get("temas"):
+                raise ValueError(f"Falta el contenido de {numero}.")
     if sum(map(len, secciones.values())) > 100 or len(json.dumps(secciones, ensure_ascii=False).encode("utf-16-le")) > 95000:
         raise ValueError("Reduce el texto o la cantidad de subpuntos para poder guardar el informe.")
     return {k: v for k, v in datos.items() if v}, secciones
@@ -120,8 +143,7 @@ def aplicar(estado, plantas, datos, secciones):
     for num, lista in secciones.items():
         cambios[f"cant_subpuntos_sec_{num}"] = len(lista)
         for i, p in enumerate(lista, 1):
-            cambios[f"tit_{num}_{i}"] = p["titulo"]
-            cambios[f"cont_{num}_{i}"] = p["contenido"]
+            restaurar(cambios, num, i, p)
     estado.update(cambios)
     estado.pop("exportacion_visual", None)
 
@@ -160,8 +182,7 @@ def importar_informe(plantas):
         if agregar:
             if datos:
                 st.text("Origen · " + " · ".join(str(datos[k]) for k in ("tag", "unidad") if k in datos))
-            mostrar_agregado({n: [(p["titulo"], p["contenido"]) for p in lista]
-                              for n, lista in secciones.items()}, "ia")
+            mostrar_agregado(secciones, "ia")
             return
         total = sum(map(len, secciones.values()))
         st.markdown(f"**Vista previa · {len(secciones)} secciones · {total} subpuntos**")
@@ -171,8 +192,8 @@ def importar_informe(plantas):
                     st.text(f"{etiqueta}: {datos[key]}")
             for num, lista in secciones.items():
                 st.markdown(f"**{num}. {SECCIONES[num-1]} ({len(lista)})**")
-                for i, p in enumerate(lista, 1):
-                    st.text(f"{num}.{i} {p['titulo']}\n{p['contenido']}")
+                for numero, p in numerados(num, lista):
+                    st.text(f"{numero} {p['titulo']}\n{p['contenido']}")
         st.caption("Solo se actualizan los campos y secciones mostrados. Se conservan el número, OT, fecha, ACA, inspector, fotografías y esquemas. Revisa que correspondan al mismo equipo.")
         existentes = [et for et, k in CAMPOS.items() if k in datos and estado.get(k)]
         if ("unidad" in datos and (estado.get("unidad_manual") or estado.get("unidad_selector"))

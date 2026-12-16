@@ -1,25 +1,31 @@
 """Ampliar el borrador en memoria sin sustituir sus datos ni sus imágenes."""
 import json
 
+from .temas import leer_punto, numerados, restaurar
+
+
+def _firma(punto):
+    return (punto["titulo"].strip(), punto["contenido"].strip(),
+            tuple(_firma(tema) for tema in punto.get("temas", [])))
+
 
 def planificar(estado, secciones):
-    """Devuelve los subpuntos nuevos, con su número definitivo, sin editar el estado."""
+    """Calcula el nuevo número de cada equipo, sin modificar el borrador."""
     actuales = {}
     nuevos = {}
     for n in range(1, 5):
-        existentes = [
-            (estado.get(f"tit_{n}_{i}", ""), estado.get(f"cont_{n}_{i}", ""))
-            for i in range(1, estado.get(f"cant_subpuntos_sec_{n}", 0) + 1)
-        ]
-        vistos = {(t.strip(), c.strip()) for t, c in existentes}
-        for titulo, contenido in secciones.get(n, []):
-            par = (titulo.strip(), contenido.strip())
-            if par in vistos:
+        existentes = [leer_punto(estado, n, i)
+                      for i in range(1, estado.get(f"cant_subpuntos_sec_{n}", 0) + 1)]
+        vistos = {_firma(p) for p in existentes}
+        for dato in secciones.get(n, []):
+            punto = dato if isinstance(dato, dict) else dict(titulo=dato[0], contenido=dato[1])
+            firma = _firma(punto)
+            if firma in vistos:
                 continue
-            vistos.add(par)
-            existentes.append(par)
-            nuevos.setdefault(n, []).append((len(existentes), *par))
-        actuales[n] = [dict(titulo=t, contenido=c) for t, c in existentes]
+            vistos.add(firma)
+            existentes.append(punto)
+            nuevos.setdefault(n, []).append((len(existentes), punto))
+        actuales[n] = existentes
     if len(json.dumps(actuales, ensure_ascii=False, separators=(",", ":")).encode("utf-16-le")) > 100000:
         raise ValueError("El texto combinado supera el límite de guardado. Reduce el contenido antes de agregarlo.")
     return nuevos
@@ -28,9 +34,8 @@ def planificar(estado, secciones):
 def anexar(estado, plan):
     cambios = {}
     for n, puntos in plan.items():
-        for i, titulo, cuerpo in puntos:
-            cambios[f"tit_{n}_{i}"] = titulo
-            cambios[f"cont_{n}_{i}"] = cuerpo
+        for i, punto in puntos:
+            restaurar(cambios, n, i, punto)
             cambios[f"cant_subpuntos_sec_{n}"] = i
     if cambios:
         estado.update(cambios)
@@ -66,8 +71,9 @@ def mostrar_agregado(secciones, clave):
     st.markdown(f"**Vista previa · {total} subpuntos nuevos**")
     with st.container(height=300):
         for n, puntos in plan.items():
-            for i, titulo, cuerpo in puntos:
-                st.text(f"{n}.{i} {titulo}\n{cuerpo}")
+            for i, punto in puntos:
+                for numero, item in numerados(n, [punto], i):
+                    st.text(f"{numero} {item['titulo']}\n{item['contenido']}")
     if st.button("Agregar al informe", key=clave+"_agregar", type="primary"):
         anexar(st.session_state, plan)
         st.success(f"Se agregaron {total} subpuntos. Revisa el formulario y pulsa «Resguardar informe, fotos y esquemas».")

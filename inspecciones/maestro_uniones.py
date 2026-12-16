@@ -4,6 +4,8 @@ from hashlib import sha256
 from io import BytesIO
 from zipfile import ZipFile
 
+from .temas import restaurar
+
 
 def leer(datos):
     from openpyxl import load_workbook
@@ -226,8 +228,7 @@ def cargar(estado, plantas, elegidas, secciones):
                 estado.pop(f"{pref}_{k}_{j}",None)
         estado[f"cant_subpuntos_sec_{k}"]=len(subs)
         for j,(titulo,contenido) in enumerate(subs,1):
-            estado[f"tit_{k}_{j}"]=titulo
-            estado[f"cont_{k}_{j}"]=contenido
+            restaurar(estado, k, j, dict(titulo=titulo, contenido=contenido))
     estado.pop("exportacion_visual",None)
 
 
