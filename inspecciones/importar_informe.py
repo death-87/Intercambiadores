@@ -1,6 +1,6 @@
 """Carga local de borradores estructurados. No escribe en Drive ni en Sheets."""
 import hashlib
-import json
+from .capacidad_visual import empaquetar
 import re
 import unicodedata
 
@@ -58,8 +58,8 @@ def normalizar(texto):
 
 def analizar(texto, *, agregar=False):
     inicio = {}
-    if len(texto) > 50000 or re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", texto):
-        raise ValueError("Usa texto válido de hasta 50.000 caracteres.")
+    if len(texto) > 150000 or re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", texto):
+        raise ValueError("Usa texto válido de hasta 150.000 caracteres.")
     etiquetas = {normalizar(k): v for k, v in CAMPOS.items()}
     etiquetas.update({"unidad": "unidad", "unidad/planta": "unidad", "planta": "unidad"})
     datos, secciones = {}, {}
@@ -126,8 +126,9 @@ def analizar(texto, *, agregar=False):
             p["contenido"] = p["contenido"].strip()
             if not p["contenido"] and not p.get("temas"):
                 raise ValueError(f"Falta el contenido de {numero}.")
-    if sum(map(len, secciones.values())) > 100 or len(json.dumps(secciones, ensure_ascii=False).encode("utf-16-le")) > 95000:
-        raise ValueError("Reduce el texto o la cantidad de subpuntos para poder guardar el informe.")
+    if sum(map(len, secciones.values())) > 100:
+        raise ValueError("Se admiten hasta 100 subpuntos principales.")
+    empaquetar(secciones)
     return {k: v for k, v in datos.items() if v}, secciones
 
 
@@ -162,8 +163,8 @@ def importar_informe(plantas):
             archivo = st.file_uploader("Borrador del informe (.txt)", type=["txt"], key="ia_archivo")
             if not archivo:
                 return
-            if archivo.size > 200000:
-                st.error("El archivo supera los 200 KB.")
+            if archivo.size > 600000:
+                st.error("El archivo supera los 600 KB.")
                 return
             try:
                 texto = archivo.getvalue().decode("utf-8-sig")

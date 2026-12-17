@@ -2,6 +2,7 @@ from inspecciones.temas import editar_temas, leer_punto, numerados, restaurar
 from inspecciones import exportacion
 from xml.sax.saxutils import escape
 from inspecciones.importar_informe import importar_informe
+from inspecciones.capacidad_visual import empaquetar, desempaquetar
 from inspecciones import fotos_visuales as fv, archivo_visual
 from inspecciones.recursos import imagen_corporativa
 from inspecciones.configuracion import configuracion_google
@@ -434,9 +435,10 @@ def guardar_resguardo_informe(datos_encabezado, secciones_dinamicas, drive_link,
         if capas:
             secciones_serializables["_media"]["marcas"] = capas
         secciones_serializables["_media"]["envio"] = datos_encabezado["envio"]
-        secciones_json = json.dumps(secciones_serializables, ensure_ascii=False, separators=(",", ":"))
-        if len(secciones_json.encode("utf-16-le")) // 2 > 50000:
-            return False, "El informe supera el límite de Google Sheets. Reduce las marcas o el texto e inténtalo nuevamente."
+        try:
+            secciones_json = empaquetar(secciones_serializables)
+        except ValueError as exc:
+            return False, str(exc)
 
         fila_nueva = [
             num_inf,
@@ -501,7 +503,7 @@ def cargar_datos_informe(num_informe_sel):
         filas = ws.get_all_values()
         for f in filas[1:]:
             if len(f) > 0 and f[0].strip().upper() == num_informe_sel.upper():
-                secciones_json = json.loads(f[9]) if len(f) > 9 and f[9] else {}
+                secciones_json = desempaquetar(f[9]) if len(f) > 9 and f[9] else {}
                 media = secciones_json.pop("_media", {})
                 secciones_dict = {int(k): v for k, v in secciones_json.items()}
                 drive_link = f[11] if len(f) > 11 else ""

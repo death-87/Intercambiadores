@@ -1,5 +1,5 @@
 """Ampliar el borrador en memoria sin sustituir sus datos ni sus imágenes."""
-import json
+from .capacidad_visual import empaquetar
 
 from .temas import leer_punto, numerados, restaurar
 
@@ -26,8 +26,7 @@ def planificar(estado, secciones):
             existentes.append(punto)
             nuevos.setdefault(n, []).append((len(existentes), punto))
         actuales[n] = existentes
-    if len(json.dumps(actuales, ensure_ascii=False, separators=(",", ":")).encode("utf-16-le")) > 100000:
-        raise ValueError("El texto combinado supera el límite de guardado. Reduce el contenido antes de agregarlo.")
+    empaquetar(actuales)
     return nuevos
 
 
