@@ -151,7 +151,7 @@ def aplicar(estado, plantas, datos, secciones):
 
 def importar_informe(plantas):
     estado = st.session_state
-    with st.expander("Importar informe desde IA"):
+    with st.expander("Importar informe desde IA", key="ia_panel", on_change="rerun"):
         st.caption("Usa un borrador numerado como la plantilla. El texto se procesa sin consultar una IA externa.")
         st.download_button("Descargar plantilla TXT", PLANTILLA.encode("utf-8-sig"),
                            "Plantilla_JNDigital.txt", "text/plain", key="ia_plantilla")

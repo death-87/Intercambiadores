@@ -31,7 +31,6 @@ def mostrar_informes():
     datos = USUARIOS_SISTEMA[usuario]
     st.session_state.update(autenticado=True, usuario_actual=usuario,
                             rol_actual=datos["rol"], nombre_usuario=datos["nombre"])
-    st.sidebar.markdown("**Jndigital · Inspección**")
     if not google_configurado():
         st.info('Puedes preparar y descargar informes con datos manuales. Para consultar equipos, informes guardados o fotografías de Drive, falta conectar Google en Render.')
         with st.expander('Conectar los datos actuales de Informes de Inspección'):

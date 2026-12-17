@@ -117,9 +117,9 @@ def mostrar_inicio(validar_equipo=None):
                 badge = "jn-badge active" if available else "jn-badge"
                 st.markdown(f'''<article class="jn-solution"><div class="jn-card-top"><span class="jn-card-number">{number}</span><span class="{badge}">{state}</span></div><h3>{escape(title)}</h3><p>{escape(description)}</p><div class="jn-card-detail">{escape(detail)}</div></article>''', unsafe_allow_html=True)
                 abrir = {"01": ir_solucion, "02": ir_informes, "03": ir_reparaciones, "04": ir_piping}[number]
-                st.button("Abrir solución ↗" if available else "En preparación", key="jn_open_" + number,
+                st.button("Abrir app" if available else "En preparación", key="jn_open_" + number,
                           disabled=not available, on_click=abrir if available else None,
-                          use_container_width=True, type="primary" if available else "secondary")
+                          width="content", type="primary" if available else "secondary")
 
     st.markdown('''<section id="enfoque" class="jn-approach"><div><div class="jn-eyebrow">NUESTROS SERVICIOS DIGITALES</div><h2>Menos dispersión.<br>Más criterio técnico.</h2><p>Un portal pensado para acompañar el trabajo de terreno y la preparación de información técnica.</p></div><div class="jn-steps"><div><span>01</span><section><h3>Organiza</h3><p>Consulta equipos, antecedentes y datos operacionales.</p></section></div><div><span>02</span><section><h3>Visualiza</h3><p>Revisa modelos 3D y ubica las conexiones del equipo.</p></section></div><div><span>03</span><section><h3>Documenta</h3><p>Genera fichas e informes con la información disponible.</p></section></div></div></section>''', unsafe_allow_html=True)
     with st.container(key="jn_bottom_cta"):

@@ -234,7 +234,7 @@ def cargar(estado, plantas, elegidas, secciones):
 
 def importar_maestro(plantas):
     import streamlit as st
-    with st.expander("Importar maestro de uniones roscadas"):
+    with st.expander("Importar maestro de uniones roscadas", key="mu_panel", on_change="rerun"):
         from inspecciones.agregar_equipo import modo_agregar, mostrar_agregado
         agregar = modo_agregar("iv_maestro")
         archivo = st.file_uploader("Maestro con Visitas, Roscas y Soportes o con Apoyos y Pernos",type=["xlsx"],key="iv_maestro_xlsx")

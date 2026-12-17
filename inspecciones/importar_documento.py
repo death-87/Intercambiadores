@@ -61,7 +61,7 @@ def panel(plantas):
     if "norm_ok" in estado:
         st.success(estado.pop("norm_ok"))
     clave = "norm_"+estado.setdefault("norm_id", uuid4().hex)
-    with st.expander("Importar y normalizar Word o PDF", expanded="norm_previa" in estado):
+    with st.expander("Importar y normalizar Word o PDF", expanded="norm_previa" in estado, key=clave+"_panel", on_change="rerun"):
         st.caption("DOC, DOCX o PDF con texto · hasta 40 MB. Revisa las secciones y las fotos antes de aplicar. No se importan firmas como responsables ni se guarda automáticamente.")
         if "norm_previa" not in estado:
             file = st.file_uploader("Informe de origen", type=["doc","docx","pdf"], key=clave+"_file")

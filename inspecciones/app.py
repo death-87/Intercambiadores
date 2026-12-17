@@ -674,7 +674,7 @@ st.caption("Actividades, planificación e historial de informes.")
 # =========================================================
 # MENÚ Y NAVEGACIÓN (SIDEBAR)
 # =========================================================
-menu = st.sidebar.radio(
+menu = (st.selectbox if __name__ == '__inspecciones_herramienta__' else st.sidebar.radio)(
     "📌 Selecciona una Opción:",
     [
         "📝 Registrar Actividad por Inspector",
