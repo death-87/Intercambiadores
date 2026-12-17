@@ -10,12 +10,13 @@ import unicodedata
 import requests
 import pandas as pd
 import streamlit as st
+from portal import boton_inicio
 from acceso_portal import puede_editar, token_diseno
 
 st.set_page_config(page_title="Jndigital · Editor 3D de Equipos", layout="wide")
 if not puede_editar():
     st.info("El editor requiere la cuenta autorizada de JNDigital.")
-    st.page_link("Intercambiadores.py", label="Volver a JNDigital")
+    boton_inicio("jn_editor_home", editor=True)
     st.stop()
 WEBAPP_URL = 'https://script.google.com/macros/s/AKfycbxPmdGXS7i61XrwRDWc9rRJAceBByb4AmXt1Fzyrbuf2sEvvWMTuOw1iltTdXJ2mfhdSQ/exec'
 SHEET_ID = '1lhpb211bqPyDAxxnBFgKaN7nY-WImR961xJ3mrIGYZ4'
@@ -154,9 +155,7 @@ def guardar_db(tag, data, original_tag=None):
 
 
 st.markdown('<style>[data-testid="stSidebarNav"]{display:none}</style>', unsafe_allow_html=True)
-if st.button("← Inicio de Jndigital", key="jn_editor_home", use_container_width=True):
-    ss["jn_section"] = "inicio"
-    st.switch_page("Intercambiadores.py")
+boton_inicio("jn_editor_home", editor=True)
 if st.button("← Volver a Intercambiadores", key="jn_editor_module", use_container_width=True):
     ss["jn_section"] = "intercambiadores"
     st.switch_page("Intercambiadores.py")

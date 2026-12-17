@@ -236,14 +236,14 @@ def preparar_descarga_pdf(pdf, titulo):
 
 
 def mostrar_piping(validar_equipo=None):
-    from portal import ir_inicio
+    from portal import boton_inicio
     st.markdown(
         """<style>
         [data-testid="stSidebar"], [data-testid="stSidebarNav"], [data-testid="collapsedControl"] { display:none }
         </style>""",
         unsafe_allow_html=True,
     )
-    st.button('← Inicio de JNDigital',key='jn_piping_inicio',on_click=ir_inicio)
+    boton_inicio("jn_piping_inicio")
     ilustracion = Path(__file__).resolve().parent / "assets" / "piping-encabezado.webp"
     imagen = base64.b64encode(ilustracion.read_bytes()).decode("ascii")
     st.html(f"""

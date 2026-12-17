@@ -2,7 +2,7 @@
 from pathlib import Path
 import runpy
 import streamlit as st
-from portal import ir_inicio
+from portal import boton_inicio
 from acceso_portal import puede_editar
 from inspecciones.configuracion import google_configurado
 
@@ -18,7 +18,7 @@ HERRAMIENTAS = {
 
 def mostrar_informes():
     st.markdown('<style>' + (ROOT.parent / 'assets' / 'inspecciones.css').read_text() + '</style>', unsafe_allow_html=True)
-    st.button("← Inicio de Jndigital", key="jn_informes_inicio", on_click=ir_inicio)
+    boton_inicio("jn_informes_inicio")
     st.markdown('''<header class="jn-report-header"><div class="jn-report-brand"><b>jn<span>.</span></b><div><strong>Jndigital</strong><small>GESTIÓN DE INSPECCIÓN Y MANTENIMIENTO</small></div></div><div class="jn-report-category">SOLUCIONES / INFORMES DE INSPECCIÓN</div></header>''', unsafe_allow_html=True)
     herramienta = st.selectbox("Herramienta de inspección", list(HERRAMIENTAS), key="jn_inspecciones_herramienta")
     from inspecciones.acceso import USUARIOS_SISTEMA

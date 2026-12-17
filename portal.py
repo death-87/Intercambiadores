@@ -37,6 +37,15 @@ def ir_inicio():
         del st.query_params["solucion"]
 
 
+def boton_inicio(clave, *, editor=False):
+    """Regresa en la misma sesión, también desde la página del editor 3D."""
+    st.html(ROOT / "assets" / "inicio.css")
+    with st.container(key="jn_inicio", width="content"):
+        volver = st.button("Inicio de JN Digital", key=clave, on_click=ir_inicio)
+    if editor and volver:
+        st.switch_page("Intercambiadores.py")
+
+
 def mostrar_inicio(validar_equipo=None):
     """Devuelve True si se mostró la portada; el módulo no debe cargar datos aún."""
     st.html("<style>" + (ROOT / "assets" / "movimiento.css").read_text(encoding="utf-8") + "</style>")
@@ -51,11 +60,11 @@ def mostrar_inicio(validar_equipo=None):
         return True
     if section == "reparaciones":
         from rtem.app import mostrar_reparaciones
-        st.button("← Inicio de Jndigital", key="jn_rtem_inicio", on_click=ir_inicio)
+        boton_inicio("jn_rtem_inicio")
         mostrar_reparaciones()
         return True
     if section == "intercambiadores":
-        st.button("← Inicio de Jndigital", key="jn_back_home", on_click=ir_inicio, use_container_width=True)
+        boton_inicio("jn_back_home")
         st.sidebar.markdown('<div class="jn-module-label">SOLUCIÓN / INTERCAMBIADORES</div><style>[data-testid="stSidebarNav"]{display:none}.jn-module-label{font-size:10px;letter-spacing:.12em;color:#64748b;margin:12px 0}</style>', unsafe_allow_html=True)
         return False
 

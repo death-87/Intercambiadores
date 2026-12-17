@@ -1,0 +1,22 @@
+/* Acceso compartido a la portada. El icono local funciona sin fuentes externas. */
+.st-key-jn_inicio button {
+    background: #102d41 !important;
+    border: 1px solid #21536a !important;
+    color: #fff !important;
+    border-radius: 14px !important;
+    padding: 6px 18px 6px 6px !important;
+    min-height: 48px;
+    gap: 11px;
+    box-shadow: 0 3px 8px #102d4126;
+}
+.st-key-jn_inicio button::before {
+    content: "";
+    flex: 0 0 36px;
+    height: 36px;
+    border-radius: 9px;
+    background: #44dfc1 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23102d41' d='M2 10.5 12 2l10 8.5-1.6 1.9L19 11.2V21h-5v-7h-4v7H5v-9.8l-1.4 1.2z'/%3E%3C/svg%3E") center / 25px no-repeat;
+}
+.st-key-jn_inicio button p { color: white !important; font-size: 15px; font-weight: 700; }
+.st-key-jn_inicio button:hover { background: #065f59 !important; border-color: #099885 !important; }
+.st-key-jn_inicio button:focus-visible { outline: 3px solid #0e9886; outline-offset: 3px; }
+@media print { .st-key-jn_inicio { display: none; } }
