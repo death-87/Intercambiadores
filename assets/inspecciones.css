@@ -50,14 +50,18 @@ h1,h2,h3{letter-spacing:-.025em}
 [data-testid="stMain"] [data-baseweb="radio"]>div:last-child{color:#e6f3ff}
 [data-testid="stMain"] [data-testid="stForm"]{border-color:#355169}
 
-[data-testid="stMain"] :is([data-baseweb="textarea"],[data-baseweb="input"],[data-baseweb="base-input"],[data-baseweb="select"]>div:first-child) {
-    background-color:#f1f6fa;color:#122c40;
+[data-testid="stMain"] :is([data-testid="stTextAreaRootElement"],[data-testid="stTextInputRootElement"],[data-testid="stSelectbox"] div:has(>input[role="combobox"]),[data-testid="stNumberInput"] div:has(>input),[data-baseweb="textarea"],[data-baseweb="input"],[data-baseweb="base-input"],[data-baseweb="select"]>div:first-child) {
+    background-color:#f1f6fa!important;color:#122c40!important;color-scheme:light;
 }
 [data-testid="stMain"] :is(textarea,input[type="text"],input[type="number"],input[role="combobox"]) {
     color:#122c40!important;caret-color:#096d66;-webkit-text-fill-color:#122c40;
 }
 [data-testid="stMain"] :is(textarea,input)::placeholder {color:#526a7d;-webkit-text-fill-color:#526a7d}
-[data-testid="stMain"] [data-baseweb="textarea"] textarea {background-color:#f1f6fa}
+[data-testid="stMain"] :is(textarea,input[type="text"],input[type="number"]) {background-color:#f1f6fa!important}
+[data-testid="stMain"] [data-testid="stSelectbox"] div:has(>input[role="combobox"]) :is(span,svg,button){color:#122c40}
+[data-testid="stMain"] [data-testid="stSelectbox"] input[role="combobox"]{background-color:transparent}
+[data-testid="stMain"] [data-testid="stTextAreaRootElement"]:focus-within {outline:2px solid #46cdb8}
+[data-testid="stMain"] [data-testid="stTextAreaRootElement"] button{color:#163849}
 [data-testid="stMain"] [data-baseweb="select"] svg {fill:#23435a}
 [data-testid="stMain"] [data-testid="stAlertContainer"] a {color:#005f63}
 [data-testid="stMain"] [data-testid="stAlertContainer"]:has([data-testid="stAlertContentError"]){background:#ffe2e0;border-left:4px solid #e55353}
