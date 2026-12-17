@@ -85,6 +85,14 @@ def panel(plantas):
             st.rerun()
         for aviso in avisos:
             st.warning(aviso)
+        if pies:
+            with st.expander(f"Títulos del registro fotográfico ({len(pies)})", expanded=not imagenes):
+                texto_pies = "\n".join(pies)
+                st.text(texto_pies)
+                st.download_button("Descargar títulos en TXT", texto_pies.encode("utf-8-sig"),
+                                   "Titulos_fotograficos.txt", "text/plain", key=clave+"_pies")
+        if not imagenes:
+            st.info("No se detectaron imágenes recuperables. Puedes importar el texto y conservar las fotos del borrador.")
         existente = any(estado.get(f"cant_subpuntos_sec_{n}") for n in range(1,5))
         agregar = st.radio("Cómo incorporar el documento", ["Agregar al borrador", "Reemplazar secciones seleccionadas"],
                            index=0 if existente else 1, key=clave+"_modo").startswith("Agregar")
@@ -133,9 +141,6 @@ def panel(plantas):
         existentes = {fv.huella(b) for b, _ in previas}
         if imagenes and st.checkbox("Incorporar fotografías", True, key=clave+"_fotos"):
             st.caption("Desmarca firmas, logotipos y esquemas. Revisa el orden y los títulos sugeridos. Las fotos existentes se conservan.")
-            if pies:
-                with st.expander("Pies detectados en el anexo"):
-                    st.text("\n".join(pies))
             cols = st.columns(2)
             for i, foto in enumerate(imagenes):
                 with cols[i%2]:

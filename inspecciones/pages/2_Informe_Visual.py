@@ -1356,6 +1356,8 @@ st.markdown("---")
 st.markdown("#### Exportar Informe Final")
 
 modo_exportacion, sigla_archivo = exportacion.opciones("INFORME_VISUAL")
+from inspecciones import respaldo_local
+respaldo_local.panel(limpiar_editor)
 contenido_actual = json.dumps({"formato": modo_exportacion, "sigla": sigla_archivo, "datos": datos_encabezado, "secciones": secciones_dinamicas,
     "fotos": manifiesto_imagenes(imagenes_procesadas), "esquemas": manifiesto_imagenes(esquemas_procesados),
     "firmas": [fv.huella(b) if b else "" for b in firmas_adjuntas],
