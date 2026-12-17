@@ -3,7 +3,8 @@ from inspecciones import exportacion
 from xml.sax.saxutils import escape
 from inspecciones.importar_informe import importar_informe
 from inspecciones import importar_documento
-from inspecciones.capacidad_visual import empaquetar, desempaquetar
+from inspecciones.capacidad_visual import empaquetar
+from inspecciones import lectura_visual as lectura
 from inspecciones import fotos_visuales as fv, archivo_visual
 from inspecciones.recursos import imagen_corporativa
 from inspecciones.configuracion import configuracion_google
@@ -222,6 +223,7 @@ def obtener_credenciales_service_account():
 def conectar_google_sheets():
     credentials = obtener_credenciales_service_account()
     client = gspread.authorize(credentials)
+    client.set_timeout((10, 45))
     return client.open_by_key(SPREADSHEET_ID)
 
 
@@ -490,62 +492,58 @@ def guardar_resguardo_informe(datos_encabezado, secciones_dinamicas, drive_link,
 
 def obtener_lista_informes_guardados():
     try:
-        ws = obtener_o_crear_hoja_historial()
-        filas = ws.get_all_values()
-        if len(filas) <= 1:
-            return []
-        return [(f[0].strip(), f[4].strip() if len(f) > 4 else "") for f in filas[1:] if f and f[0].strip()]
-    except Exception:
+        return lectura.historial(obtener_o_crear_hoja_historial())
+    except Exception as exc:
+        st.error(f"No se pudo consultar el historial de informes. {exc}")
         return []
 
 
-def cargar_datos_informe(num_informe_sel):
+def cargar_datos_informe(num_informe_sel, indice, progreso):
     try:
-        ws = obtener_o_crear_hoja_historial()
-        filas = ws.get_all_values()
-        for f in filas[1:]:
-            if len(f) > 0 and f[0].strip().upper() == num_informe_sel.upper():
-                secciones_json = desempaquetar(f[9]) if len(f) > 9 and f[9] else {}
-                media = secciones_json.pop("_media", {})
-                secciones_dict = {int(k): v for k, v in secciones_json.items()}
-                drive_link = f[11] if len(f) > 11 else ""
+        f, secciones_dict, media = lectura.leer(obtener_o_crear_hoja_historial(), indice, num_informe_sel)
+        progreso.info(f"Informe {num_informe_sel} · {len(secciones_dict)} secciones leídas. Verificando imágenes…")
+        drive_link = f[11] if len(f) > 11 else ""
 
-                imgs_recuperadas = []
-                esquemas_recuperados = []
-                if drive_link:
-                    imgs_recuperadas, esquemas_recuperados, _ = obtener_imagenes_desde_drive_folder(drive_link)
+        imgs_recuperadas = []
+        esquemas_recuperados = []
+        if drive_link and lectura.requiere_drive(media):
+            progreso.info("Recuperando imágenes de Google Drive…")
+            imgs_recuperadas, esquemas_recuperados, mensaje = obtener_imagenes_desde_drive_folder(drive_link)
+            if not imgs_recuperadas and not esquemas_recuperados:
+                raise ValueError(mensaje)
 
-                manuales = {m["sha256"] for m in media.get("fotos", []) if m.get("manual")}
-                if manuales:
-                    imgs_recuperadas.extend(fv.leer_fotos(conectar_google_sheets(), sorted(manuales)))
-                imgs_recuperadas = restaurar_imagenes(imgs_recuperadas, media.get("fotos"))
-                ids_esquemas = {m["sha256"] for m in media.get("esquemas", []) if m.get("manual")}
-                if ids_esquemas:
-                    esquemas_recuperados.extend(fv.leer_fotos(conectar_google_sheets(), sorted(ids_esquemas)))
-                esquemas_recuperados = restaurar_imagenes(esquemas_recuperados, media.get("esquemas"))
-                return {
-                    "envio": media.get("envio", {}),
-                    "num_informe": f[0],
-                    "ot": f[1] if len(f) > 1 else "",
-                    "fecha": datetime.strptime(f[2], "%Y-%m-%d").date() if len(f) > 2 and f[2] else date.today(),
-                    "unidad": f[3] if len(f) > 3 else "",
-                    "tag": f[4] if len(f) > 4 else "",
-                    "descripcion": f[5] if len(f) > 5 else "",
-                    "aca": f[6] if len(f) > 6 else "",
-                    "motivo": f[7] if len(f) > 7 else "",
-                    "alcance": f[8] if len(f) > 8 else "",
-                    "secciones_dinamicas": secciones_dict,
-                    "inspector": f[10] if len(f) > 10 else "",
-                    "drive_link": drive_link,
-                    "marcas_visuales": recuperar_capas(imgs_recuperadas, media.get("marcas")),
-                    "esquemas_manuales": ids_esquemas,
-                    "capas_esquemas": recuperar_capas(esquemas_recuperados, media.get("capas_esquemas")),
-                    "responsables": media.get("responsables", {}),
-                    "distribucion": media.get("distribucion", {}),
-                    "fotos_manuales": manuales,
-                    "imagenes_procesadas": imgs_recuperadas,
-                    "esquemas_procesados": esquemas_recuperados
-                }
+        manuales = {m["sha256"] for m in media.get("fotos", []) if m.get("manual")}
+        if manuales:
+            progreso.info(f"Recuperando {len(manuales)} fotografías del respaldo…")
+            imgs_recuperadas.extend(fv.leer_fotos(conectar_google_sheets(), sorted(manuales)))
+        imgs_recuperadas = restaurar_imagenes(imgs_recuperadas, media.get("fotos"))
+        ids_esquemas = {m["sha256"] for m in media.get("esquemas", []) if m.get("manual")}
+        if ids_esquemas:
+            esquemas_recuperados.extend(fv.leer_fotos(conectar_google_sheets(), sorted(ids_esquemas)))
+        esquemas_recuperados = restaurar_imagenes(esquemas_recuperados, media.get("esquemas"))
+        return {
+            "envio": media.get("envio", {}),
+            "num_informe": f[0],
+            "ot": f[1] if len(f) > 1 else "",
+            "fecha": datetime.strptime(f[2], "%Y-%m-%d").date() if len(f) > 2 and f[2] else date.today(),
+            "unidad": f[3] if len(f) > 3 else "",
+            "tag": f[4] if len(f) > 4 else "",
+            "descripcion": f[5] if len(f) > 5 else "",
+            "aca": f[6] if len(f) > 6 else "",
+            "motivo": f[7] if len(f) > 7 else "",
+            "alcance": f[8] if len(f) > 8 else "",
+            "secciones_dinamicas": secciones_dict,
+            "inspector": f[10] if len(f) > 10 else "",
+            "drive_link": drive_link,
+            "marcas_visuales": recuperar_capas(imgs_recuperadas, media.get("marcas")),
+            "esquemas_manuales": ids_esquemas,
+            "capas_esquemas": recuperar_capas(esquemas_recuperados, media.get("capas_esquemas")),
+            "responsables": media.get("responsables", {}),
+            "distribucion": media.get("distribucion", {}),
+            "fotos_manuales": manuales,
+            "imagenes_procesadas": imgs_recuperadas,
+            "esquemas_procesados": esquemas_recuperados
+        }
     except Exception as e:
         st.error(f"Error al cargar el informe: {e}")
     return None
@@ -1077,10 +1075,10 @@ if "esquemas_cargados_resguardo" not in st.session_state:
 # CARGAR O ELIMINAR INFORMES PREVIAMENTE RESGUARDADOS
 st.markdown("### 📂 Cargar o Eliminar Informe Resguardado")
 historial_visual = obtener_lista_informes_guardados()
-tags_historial = sorted({equipo for _, equipo in historial_visual if equipo})
+tags_historial = sorted({equipo for _, _, equipo in historial_visual if equipo})
 equipo_elegido = st.selectbox("Filtrar historial por equipo (TAG)", ["Todos los equipos"] + tags_historial, key="filtro_tag_visual")
 lista_informes_guardados = ["-- Seleccionar informe resguardado --"] + [
-    numero for numero, equipo in historial_visual if equipo_elegido == "Todos los equipos" or equipo == equipo_elegido
+    numero for _, numero, equipo in historial_visual if equipo_elegido == "Todos los equipos" or equipo == equipo_elegido
 ]
 informe_sel = st.selectbox("Buscar por N.° de Informe Guardado:", lista_informes_guardados, key="informe_guardado_selector")
 
@@ -1093,10 +1091,21 @@ with col_acc2:
     confirmar_eliminar = st.checkbox("⚠️ Confirmar eliminación", key="chk_eliminar")
     btn_eliminar = st.button("🗑️ Eliminar Informe", type="primary", use_container_width=True, disabled=st.session_state.get('usuario_actual') != 'jnavarrete')
 
+if informe_sel and not informe_sel.startswith("--") and st.button("Ver texto y títulos guardados sin cargar imágenes"):
+    try:
+        contenido = lectura.vista(*lectura.leer(obtener_o_crear_hoja_historial(), historial_visual, informe_sel))
+        st.info("Solo lectura. El formulario y el informe guardado se mantienen intactos.")
+        st.code(contenido, language=None, wrap_lines=True)
+    except Exception as exc:
+        st.error(f"No se pudo leer el texto guardado. {exc}")
+
 # LÓGICA DE CARGA
 if btn_cargar:
     if informe_sel and informe_sel != "-- Seleccionar informe resguardado --":
-        datos_cargados = cargar_datos_informe(informe_sel)
+        progreso = st.empty()
+        progreso.info(f"Leyendo el informe {informe_sel}…")
+        datos_cargados = cargar_datos_informe(informe_sel, historial_visual, progreso)
+        progreso.empty()
         if datos_cargados:
             importar_documento.cerrar()
             limpiar_leyendas()
@@ -1139,8 +1148,11 @@ if btn_cargar:
             st.session_state["marcas_visuales"] = datos_cargados["marcas_visuales"]
             st.session_state["imagenes_cargadas_resguardo"] = datos_cargados["imagenes_procesadas"]
             st.session_state["esquemas_cargados_resguardo"] = datos_cargados["esquemas_procesados"]
-            st.success(f"¡Informe '{informe_sel}' cargado correctamente!")
-            st.rerun()
+            st.success(f"Informe {informe_sel} cargado · {len(sec_loaded)} secciones · "
+                       f"{len(datos_cargados['imagenes_procesadas'])} fotos · "
+                       f"{len(datos_cargados['esquemas_procesados'])} esquemas. Revisa el formulario más abajo.")
+        else:
+            st.warning("El formulario no cambió. Puedes consultar el texto guardado sin descargar imágenes.")
     else:
         st.warning("Selecciona un informe válido para cargar.")
 
