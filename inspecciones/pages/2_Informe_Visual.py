@@ -1,5 +1,5 @@
 from inspecciones.temas import editar_temas, leer_punto, numerados, restaurar
-from inspecciones import exportacion
+from inspecciones import exportacion, versiones_iv
 from xml.sax.saxutils import escape
 from inspecciones.importar_informe import importar_informe
 from inspecciones import importar_documento
@@ -1334,7 +1334,15 @@ st.markdown("#### 💾 Resguardo del Informe")
 carpeta_coherente = not (imagenes_procesadas or esquemas_procesados) or drive_folder_input == st.session_state.get("carpeta_imagenes_actual", "")
 if not carpeta_coherente:
     st.warning("Cambiaste la carpeta de Drive. Carga sus imágenes antes de guardar o exportar.")
-if st.button("💾 Resguardar informe, fotos y esquemas", type="primary", use_container_width=True, disabled=not carpeta_coherente):
+guardar_iv = st.button("💾 Resguardar informe, fotos y esquemas", type="primary", use_container_width=True, disabled=not carpeta_coherente)
+version_iv = versiones_iv.codificar({
+    "datos": datos_encabezado, "secciones": secciones_dinamicas,
+    "fotos": manifiesto_imagenes(fotos_originales),
+    "esquemas": manifiesto_imagenes(esquemas_originales),
+    "inspector": inspector_firma, "carpeta": drive_folder_input,
+})
+copiar_iv = versiones_iv.panel(st, conectar_google_sheets, version_iv, guardar_iv)
+if guardar_iv:
     with st.spinner("Guardando el informe y verificando sus fotografías..."):
         exito, msg = guardar_resguardo_informe(datos_encabezado, secciones_dinamicas, drive_folder_input, inspector_firma, fotos_originales, esquemas_originales)
         if exito:
@@ -1365,6 +1373,8 @@ if st.button("Preparar PDF y Word", type="primary", disabled=not carpeta_coheren
         st.warning("Antes de exportar, completa " + ", ".join(faltantes) + ".")
     else:
         try:
+            if copiar_iv and copiar_iv("Exportación"):
+                st.success("Versión de exportación verificada en Google Sheets.")
             with st.spinner("Preparando documentos..."):
                 documentos = exportacion.preparar(
                     modo_exportacion, sigla_archivo,
