@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo
 import streamlit as st
 
 
-def encabezado_informe(df_equipos, plantas, estado, clave=str):
+def encabezado_informe(df_equipos, plantas, estado, clave=str, *, compacto=False):
     with st.container(gap="small"):
         st.markdown("#### 1. Encabezado e Identificación")
         tiene_equipos = not df_equipos.empty
@@ -41,9 +41,9 @@ def encabezado_informe(df_equipos, plantas, estado, clave=str):
             unidad_manual = st.text_input("Unidad manual", value=unidad if indice == 0 else "",
                                           key=clave("unidad_manual"), width=142)
             descripcion = st.text_input("Descripción", key=clave("descripcion"),
-                                        placeholder="Columna de Fraccionamiento", width=294)
+                                        placeholder="Columna de Fraccionamiento", width="stretch" if compacto else 294)
             motivo = st.text_input("Motivo", key=clave("motivo"),
-                                   placeholder="Inspección programada", width=222)
+                                   placeholder="Inspección programada", width="stretch" if compacto else 222)
         unidad_final = unidad_manual.strip() or unidad_select.strip()
         tag = tag.strip()
         if not tag and unidad_final:
@@ -51,7 +51,7 @@ def encabezado_informe(df_equipos, plantas, estado, clave=str):
             st.caption(f"El informe se guardará y exportará con TAG «Varios» para {unidad_final}.")
         elif not tag:
             st.caption("Para varios equipos, escribe «Varios» en TAG o indica solo la unidad o planta.")
-        alcance = st.text_area("Alcance", key=clave("alcance"), height=70, width=834,
+        alcance = st.text_area("Alcance", key=clave("alcance"), height=70, width="stretch" if compacto else 834,
                                placeholder="Describe el alcance de la inspección")
     return numero, fecha, tag, aca, ot, unidad_final, descripcion, motivo, alcance
 

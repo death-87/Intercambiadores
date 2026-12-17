@@ -11,7 +11,7 @@ from inspecciones.configuracion import configuracion_google
 from inspecciones.archivos_drive import elegir_carpeta_informe
 from inspecciones.encabezado import encabezado_informe, datos_envio, restaurar_envio, campos_faltantes_exportacion
 from inspecciones import esquemas_visuales as ev, firmas_visuales as firmas_iv, distribucion_esquemas as de
-from inspecciones.anotaciones import boton_marcar, clave_foto, foto_marcada, recuperar_capas
+from inspecciones.anotaciones import clave_foto, foto_marcada, recuperar_capas
 import io
 import re
 import json
@@ -1044,8 +1044,12 @@ def generar_word_plantilla_inspeccion(datos_encabezado, secciones_dinamicas, ima
 # =========================================================
 
 st.markdown("""<style>
-.block-container {max-width:1200px; padding-top:2.5rem; padding-bottom:1rem;}
+.block-container {max-width:1520px; padding-top:2.5rem; padding-bottom:1rem;}
 [data-testid="stVerticalBlock"] {gap:.65rem;}
+[class*="st-key-barra_iv_"] button {min-width:30px; min-height:32px; padding:3px 5px; margin:1px;}
+[class*="st-key-barra_iv_"] p {white-space:nowrap; font-size:.85rem;}
+[class*="st-key-barra_iv_"] strong {margin-right:6px;}
+[class*="st-key-barra_iv_"] [class*="st-key-quitar_"] button {color:#d13c38;}
 h1 {font-size:1.8rem !important; color:#17324d;}
 h3,h4 {color:#17324d;}
 </style>""", unsafe_allow_html=True)
@@ -1180,7 +1184,7 @@ importar_maestro(LISTA_PLANTAS)
 
 # 1. ENCABEZADO E IDENTIFICACIÓN
 (num_informe, fecha, tag, aca, ot, unidad_final, descripcion, motivo, alcance) = encabezado_informe(
-    df_equipos, LISTA_PLANTAS, st.session_state,
+    df_equipos, LISTA_PLANTAS, st.session_state, compacto=True,
 )
 
 # SECCIONES TÉCNICAS DINÁMICAS
@@ -1205,7 +1209,7 @@ for num_sec, tit_sec in secciones_base.items():
         if key_count not in st.session_state:
             st.session_state[key_count] = 0
 
-        col_b1, col_b2, col_b3 = st.columns([1, 1, 3])
+        col_b1, col_b2, col_b3 = st.columns([1.4, 1, 2], vertical_alignment="center")
         with col_b1:
             if st.button(f"➕ Agregar subpunto {num_sec}.x", key=f"btn_add_{num_sec}"):
                 st.session_state[key_count] += 1
@@ -1221,13 +1225,13 @@ for num_sec, tit_sec in secciones_base.items():
         cant = st.session_state[key_count]
 
         if cant == 0:
-            st.caption("ℹ️ *Sin subpuntos.*")
+            col_b3.caption("Sin subpuntos")
 
         for i in range(1, cant + 1):
             sub_num_str = f"{num_sec}.{i}"
-            c_t, c_c = st.columns([1.5, 3])
+            c_t, c_c = st.columns([1, 4])
             with c_t:
-                st.text_input(f"Título ({sub_num_str}):", placeholder="Ej: Antecedentes generales", key=f"tit_{num_sec}_{i}")
+                st.text_input(f"Título ({sub_num_str}):", placeholder="Ej. Antecedentes", key=f"tit_{num_sec}_{i}")
             with c_c:
                 st.text_area(f"Contenido ({sub_num_str}):", placeholder="Detalle...", height=70, key=f"cont_{num_sec}_{i}")
 
@@ -1277,25 +1281,23 @@ if st.button("📥 CARGAR ARCHIVOS DESDE GOOGLE DRIVE", use_container_width=True
 # Despliegue de Fotografías Normales
 if st.session_state.get("imagenes_cargadas_resguardo"):
     st.markdown("##### Fotografías del informe")
-    st.caption("Usa Editar foto y marcas para señalar hallazgos, escribir o borrar anotaciones. La foto original se conserva.")
+    st.caption("Pulsa Editar para añadir flechas, trazos o texto. Restaurar solo revierte el giro. La foto original se conserva.")
     imgs_res = st.session_state["imagenes_cargadas_resguardo"]
 
     cols = st.columns(3)
     for index, (img_bytes, pie_orig) in enumerate(imgs_res):
-        with cols[index % 3]:
+        with cols[index % 3], st.container(border=True, key=f"foto_iv_{index}"):
             clave = clave_foto(index, img_bytes)
             registro = st.session_state.setdefault("marcas_visuales", {}).setdefault(clave, {})
             giro = registro.get("giro", 0)
             orientada = fv.orientada(img_bytes, giro)
             vista = foto_marcada(orientada, registro.get("marcas", []))
-            st.image(vista, caption=f"Foto {index+1}", use_container_width=True)
-            boton_marcar(orientada, registro, f"marcar_visual_{clave}", "✏️ Editar foto y marcas")
+            fv.barra_foto(index, len(imgs_res), clave, giro, orientada, registro)
+            st.image(vista, width="stretch")
             id_pie = f"img_resguardada_{index}"
             st.session_state.setdefault(id_pie, pie_orig)
             pie_foto = st.text_input(f"Título de foto {index+1}", key=id_pie,
                                      placeholder="Ej. M1 – Anillo perimetral")
-            fv.editar(index, clave, giro)
-            fv.controles(index, len(imgs_res))
             fotos_orientadas.append((orientada, pie_foto))
             fotos_originales.append((img_bytes, pie_foto))
             imagenes_procesadas.append((vista, pie_foto))

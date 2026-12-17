@@ -129,6 +129,6 @@ def _dialogo(original, registro, clave):
         st.rerun()
 
 
-def boton_marcar(original, registro, clave, etiqueta="✏️ Marcar foto"):
-    if st.button(etiqueta, key=clave):
+def boton_marcar(original, registro, clave, etiqueta="✏️ Marcar foto", **opciones):
+    if st.button(etiqueta, key=clave, **opciones):
         _dialogo(original, registro, uuid4().hex)

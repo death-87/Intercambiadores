@@ -7,7 +7,7 @@ from zipfile import ZipFile
 import streamlit as st
 from PIL import Image, ImageOps
 
-from inspecciones.anotaciones import clave_foto
+from inspecciones.anotaciones import clave_foto, boton_marcar
 
 HOJA = "FOTOS_INFORMES_V1"
 LIMITE = 825000
@@ -250,22 +250,34 @@ def dialogo_reemplazo(i, clave):
             st.error("La imagen no se pudo procesar. Prueba con otro archivo.")
 
 
-def editar(i, clave, giro):
-    izq, der, original = st.columns([1, 1, 2])
-    izq.button("↶", key=f"izq_{i}", help="Girar 90° a la izquierda", on_click=girar, args=(i, -1))
-    der.button("↷", key=f"der_{i}", help="Girar 90° a la derecha", on_click=girar, args=(i, 1))
-    original.button("Restaurar", key=f"restaurar_{i}", disabled=not giro,
-                    help="Volver a la orientación inicial", on_click=girar, args=(i, 0))
-    with st.expander("Reemplazar foto"):
-        dialogo_reemplazo(i, clave)
+@st.dialog("Reemplazar foto")
+def abrir_reemplazo(i, clave):
+    dialogo_reemplazo(i, clave)
 
 
-def controles(i, cantidad):
-    a, b, c = st.columns([1, 1, 2])
-    a.button("←", key=f"antes_{i}", disabled=i == 0, help="Mover antes", on_click=cambiar, args=(i, -1))
-    b.button("→", key=f"despues_{i}", disabled=i == cantidad-1, help="Mover después", on_click=cambiar, args=(i, 1))
-    c.button("Quitar", key=f"quitar_{i}", help="Quitar del formulario sin borrar el archivo de origen",
-             on_click=cambiar, args=(i, 0))
+def barra_foto(i, cantidad, clave, giro, orientada_foto, registro):
+    with st.container(horizontal=True, gap=None, vertical_alignment="center", key=f"barra_iv_{i}"):
+        st.markdown(f"**Foto {i+1}**", width="content")
+        boton_marcar(orientada_foto, registro, f"marcar_visual_{clave}", "Editar",
+                     icon=":material/draw:", help="Editar con flechas, trazos, círculos y texto", type="primary")
+        for paso, nombre, icono, ayuda in (
+            (-1, "antes", "arrow_back", "Mover a la posición anterior"),
+            (1, "despues", "arrow_forward", "Mover a la posición siguiente"),
+        ):
+            st.button("", icon=f":material/{icono}:", key=f"{nombre}_{i}", help=ayuda,
+                      disabled=not 0 <= i + paso < cantidad, on_click=cambiar, args=(i, paso))
+        for paso, nombre, icono, ayuda in (
+            (-1, "izq", "rotate_left", "Girar 90° a la izquierda"),
+            (1, "der", "rotate_right", "Girar 90° a la derecha"),
+            (0, "restaurar", "restore", "Restaurar la orientación original y conservar las marcas"),
+        ):
+            st.button("", icon=f":material/{icono}:", key=f"{nombre}_{i}", help=ayuda,
+                      disabled=paso == 0 and not giro, on_click=girar, args=(i, paso))
+        if st.button("", icon=":material/swap_horiz:", key=f"reemplazar_iv_{i}", help="Reemplazar foto"):
+            abrir_reemplazo(i, clave)
+        st.button("", icon=":material/delete_outline:", key=f"quitar_{i}",
+                  help="Quitar esta foto del informe sin borrar el archivo original",
+                  on_click=cambiar, args=(i, 0))
 
 
 def respaldo_zip(fotos, vistas):

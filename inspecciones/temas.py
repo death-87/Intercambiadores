@@ -52,10 +52,10 @@ def editar_temas(n, i):
 
     for j in range(1, cantidad + 1):
         numero = f"{n}.{i}.{j}"
-        _, izq, der = st.columns([0.25, 1.5, 3])
+        _, izq, der = st.columns([0.08, 1, 4])
         izq.text_input(f"Tema ({numero})", key=f"tit_{base}_{j}", placeholder="Ej. Soportes")
         der.text_area(f"Detalle ({numero})", key=f"cont_{base}_{j}", height=90)
-    izq, der = st.columns(2)
-    izq.button(f"＋ Agregar tema {n}.{i}.{cantidad+1}", key=f"tema_add_{base}", on_click=agregar)
-    if cantidad:
-        der.button(f"Quitar tema {n}.{i}.{cantidad}", key=f"tema_del_{base}", on_click=quitar)
+    with st.container(horizontal=True):
+        st.button(f"＋ Agregar tema {n}.{i}.{cantidad+1}", key=f"tema_add_{base}", on_click=agregar)
+        if cantidad:
+            st.button(f"Quitar tema {n}.{i}.{cantidad}", key=f"tema_del_{base}", on_click=quitar)
