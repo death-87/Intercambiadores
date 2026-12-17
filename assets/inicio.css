@@ -1,4 +1,5 @@
 /* Acceso compartido a la portada. El icono local funciona sin fuentes externas. */
+.st-key-jn_inicio { padding-top: 20px; }
 .st-key-jn_inicio button {
     background: #102d41 !important;
     border: 1px solid #21536a !important;
