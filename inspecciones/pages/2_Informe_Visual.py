@@ -2,6 +2,7 @@ from inspecciones.temas import editar_temas, leer_punto, numerados, restaurar
 from inspecciones import exportacion
 from xml.sax.saxutils import escape
 from inspecciones.importar_informe import importar_informe
+from inspecciones import importar_documento
 from inspecciones.capacidad_visual import empaquetar, desempaquetar
 from inspecciones import fotos_visuales as fv, archivo_visual
 from inspecciones.recursos import imagen_corporativa
@@ -65,6 +66,7 @@ if not st.session_state.get("autenticado", False) or st.session_state.get("usuar
 
 
 def limpiar_editor():
+    importar_documento.cerrar()
     firmas_iv.cargar()
     de.cargar()
     for k in ("archivo_zip", "archivo_destino", "archivo_enlace", "filtro_tag_visual"):
@@ -1096,6 +1098,7 @@ if btn_cargar:
     if informe_sel and informe_sel != "-- Seleccionar informe resguardado --":
         datos_cargados = cargar_datos_informe(informe_sel)
         if datos_cargados:
+            importar_documento.cerrar()
             limpiar_leyendas()
             fv.reiniciar_carga()
             firmas_iv.cargar(datos_cargados.get("responsables"))
@@ -1158,6 +1161,7 @@ if btn_eliminar:
 
 st.markdown("---")
 
+importar_documento.panel(LISTA_PLANTAS)
 importar_informe(LISTA_PLANTAS)
 from inspecciones.maestro_uniones import importar_maestro
 importar_maestro(LISTA_PLANTAS)
