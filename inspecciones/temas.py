@@ -10,6 +10,7 @@ def numerados(seccion, puntos, inicio=1):
 
 def restaurar(estado, n, i, punto):
     base = f"{n}_{i}"
+    estado[f"tabla_{base}"] = punto.get("tabla")
     temas = punto.get("temas", [])
     estado[f"cant_temas_{base}"] = len(temas)
     for j, item in enumerate([punto, *temas]):
@@ -26,6 +27,8 @@ def leer_punto(estado, n, i):
                     contenido=estado.get(f"cont_{sufijo}", ""))
 
     punto = leer(base)
+    if estado.get(f"tabla_{base}"):
+        punto["tabla"] = estado[f"tabla_{base}"]
     cantidad = estado.get(f"cant_temas_{base}", 0)
     if cantidad:
         punto["temas"] = [leer(f"{base}_{j}") for j in range(1, cantidad + 1)]

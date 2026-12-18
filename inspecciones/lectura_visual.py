@@ -1,5 +1,6 @@
 """Consulta de resguardos sin descargar el contenido de otros informes."""
 from .capacidad_visual import desempaquetar
+from .tablas_excel import plano
 from .temas import numerados
 
 
@@ -36,6 +37,8 @@ def vista(fila, secciones, media):
         lineas.append(f"\n{n}. {sec.get('titulo', '')}")
         for num, p in numerados(n, sec.get("subpuntos", [])):
             lineas.extend([f"{num} {p.get('titulo', '')}", p.get("contenido", "")])
+            if p.get("tabla"):
+                lineas.append(plano(p["tabla"]))
     for k in ("fotos", "esquemas"):
         if media.get(k):
             lineas.append("\n" + k.capitalize())

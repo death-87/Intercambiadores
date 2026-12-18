@@ -1,3 +1,4 @@
+from inspecciones import tablas_excel
 from inspecciones.temas import editar_temas, leer_punto, numerados, restaurar
 from inspecciones import exportacion, versiones_iv
 from xml.sax.saxutils import escape
@@ -78,7 +79,7 @@ def limpiar_editor():
     st.session_state["capas_esquemas"] = {}
     st.session_state["fotos_manuales"] = set()
     campos = {"marcas_visuales", "num_informe", "ot", "fecha", "fecha_envio", "revision_informe", "unidad", "tag", "descripcion", "aca", "motivo", "alcance", "inspector_firma", "drive_link", "buscar_equipo", "unidad_selector", "unidad_manual", "chk_eliminar", "exportacion_visual", "informe_guardado_selector", "guardado_visual", "carpeta_imagenes_actual"}
-    prefijos = ("cant_temas_", "cant_subpuntos_sec_", "tit_", "cont_", "img_resguardada_", "esq_resguardado_")
+    prefijos = ("tabla_", "xls_arch_", "cant_temas_", "cant_subpuntos_sec_", "tit_", "cont_", "img_resguardada_", "esq_resguardado_")
     for clave in list(st.session_state):
         if clave in campos or clave.startswith(prefijos):
             del st.session_state[clave]
@@ -654,8 +655,10 @@ def generar_pdf_plantilla_inspeccion(datos_encabezado, secciones_dinamicas, imag
             for num_sub, sub in numerados(sec_num, subpuntos):
                 titulo_sub = f"{num_sub} {sub['titulo']}" if sub['titulo'] else num_sub
                 story.append(Paragraph(escape(titulo_sub), subsec_heading_style))
-                if sub["contenido"] or not sub.get("temas"):
+                if sub["contenido"] or not (sub.get("temas") or sub.get("tabla")):
                     story.append(Paragraph(escape(sub['contenido'] or "-").replace("\n", "<br/>"), text_style))
+                if sub.get("tabla"):
+                    tablas_excel.pdf(story, sub["tabla"], doc.width - 12)
 
     extra_firmas = firmas_iv.extra(datos_encabezado.get("responsables", {}), firmas)
     # 5. REGISTROS FOTOGRÁFICOS
@@ -914,6 +917,9 @@ def generar_word_plantilla_inspeccion(datos_encabezado, secciones_dinamicas, ima
                 r_subsec.font.size = Pt(11)
                 r_subsec.font.color.rgb = RGBColor(0x61, 0x9B, 0x40)
 
+                if not sub["contenido"] and sub.get("tabla"):
+                    tablas_excel.word(doc, sub["tabla"])
+                    continue
                 if sub.get("temas") and not sub["contenido"]:
                     continue
                 p_cont = doc.add_paragraph()
@@ -923,6 +929,8 @@ def generar_word_plantilla_inspeccion(datos_encabezado, secciones_dinamicas, ima
                 r_cont.font.name = "Calibri"
                 r_cont.font.size = Pt(11)
                 r_cont.font.color.rgb = RGBColor(0x1F, 0x29, 0x37)
+                if sub.get("tabla"):
+                    tablas_excel.word(doc, sub["tabla"])
 
     # 5. REGISTROS FOTOGRÁFICOS (3 FILAS X 2 COLUMNAS = 6 FOTOS POR PÁGINA)
     doc.add_page_break()
@@ -1235,6 +1243,7 @@ for num_sec, tit_sec in secciones_base.items():
             with c_c:
                 st.text_area(f"Contenido ({sub_num_str}):", placeholder="Detalle...", height=70, key=f"cont_{num_sec}_{i}")
 
+            tablas_excel.editor(f"{num_sec}_{i}")
             editar_temas(num_sec, i)
             subpuntos_list.append(leer_punto(st.session_state, num_sec, i))
 

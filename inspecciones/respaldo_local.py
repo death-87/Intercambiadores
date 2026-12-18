@@ -1,4 +1,5 @@
 """Copia portátil del borrador visual. No serializa credenciales ni firmas."""
+from inspecciones.tablas_excel import validar
 import json
 import re
 from datetime import date
@@ -12,7 +13,7 @@ from inspecciones.fotos_visuales import huella
 CAMPOS = set(("num_informe ot fecha fecha_envio revision_informe unidad tag descripcion aca motivo alcance "
               "inspector_firma unidad_selector unidad_manual iv_ingeniero iv_solicitante iv_distribucion "
               "INFORME_VISUAL_formato INFORME_VISUAL_sigla").split())
-PATRON = re.compile(r"cant_subpuntos_sec_[1-4]|cant_temas_[1-4]_\d+|(?:tit|cont)_[1-4]_\d+(?:_\d+)?|iv_(?:ancho|vertical|distribucion)_\d+")
+PATRON = re.compile(r"cant_subpuntos_sec_[1-4]|cant_temas_[1-4]_\d+|tabla_[1-4]_\d+|(?:tit|cont)_[1-4]_\d+(?:_\d+)?|iv_(?:ancho|vertical|distribucion)_\d+")
 GRUPOS = (("imagenes_cargadas_resguardo","img_resguardada","marcas_visuales","fotos_manuales"),
           ("esquemas_cargados_resguardo","esq_resguardado","capas_esquemas","esquemas_manuales"))
 
@@ -51,6 +52,8 @@ def leer(blob):
             elif k.startswith(("cant_","iv_ancho_","iv_vertical_","revision_informe")):
                 if type(v) is not int or not (-15 if k.startswith("iv_vertical_") else 0) <= v <= 1000:
                     raise ValueError()
+            elif k.startswith("tabla_") and v is not None:
+                validar(v)
             elif not isinstance(v,str) and v is not None:
                 raise ValueError()
         if sum(v for k,v in e.items() if k.startswith("cant_")) > 2000:
@@ -90,7 +93,7 @@ def panel(limpiar):
     if e.pop("iv_restaurado",False):
         st.success("Borrador restaurado localmente. Revisa los datos antes de guardar.")
     with st.expander("Respaldo completo del borrador · Descargar o restaurar"):
-        st.caption("Incluye texto, fotos cargadas, títulos, esquemas, anotaciones y ajustes. Las firmas adjuntas y enlaces de Drive quedan fuera. Descarga otra copia después de editar.")
+        st.caption("Incluye texto, tablas, fotos cargadas, títulos, esquemas, anotaciones y ajustes. Las firmas adjuntas y enlaces de Drive quedan fuera. Descarga otra copia después de editar.")
         if st.button("Preparar respaldo completo"):
             try:
                 blob = crear(e)

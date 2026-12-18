@@ -132,7 +132,7 @@ def panel(st, conectar, contenido, manual):
     if ultima and ultima[0] == clave:
         st.success("Versión verificada en Google Sheets · " + ultima[1])
     with st.expander("Recuperar versiones anteriores"):
-        st.caption("Descarga la versión y revisa el TXT antes de importarlo. El JSON conserva también los campos y temas incompletos.")
+        st.caption("Descarga la versión y revisa el TXT antes de importarlo. El TXT omite las tablas. El JSON conserva las tablas y los campos incompletos. Para restaurar el informe con sus tablas usa el respaldo completo.")
         if st.button("Consultar versiones de este informe"):
             estado.pop("iv_lista_versiones", None)
             try:
