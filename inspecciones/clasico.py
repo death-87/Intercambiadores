@@ -6,7 +6,7 @@ import re
 from xml.sax.saxutils import escape
 
 from .temas import numerados
-from . import distribucion_esquemas as esquemas, firmas_visuales
+from . import distribucion_esquemas as esquemas, firmas_visuales, tablas_excel
 
 TITULO = "INFORME DE INSPECCIÓN VISUAL"
 LOGO = Path(__file__).with_name("logo.png")
@@ -50,7 +50,7 @@ def desarrollo(secciones):
         yield n, f"{n}. {titulo}:", seccion.get("subpuntos", [])
 
 
-def parrafos(n, puntos):
+def parrafos(n, puntos, incluir_tablas=False):
     for numero, punto in numerados(n, puntos):
         subtitulo = (punto.get("titulo") or "").strip()
         lineas = (punto.get("contenido") or "").strip().splitlines()
@@ -59,6 +59,8 @@ def parrafos(n, puntos):
         yield f"{numero} ", subtitulo or (lineas.pop(0) if lineas else ""), bool(lineas or punto.get("temas"))
         for linea in lineas:
             yield "", linea, False
+        if incluir_tablas and punto.get("tabla"):
+            yield "", punto["tabla"], False
 
 
 def bloques(fotos):
@@ -178,7 +180,7 @@ def word(d, secciones, fotos, laminas, inspector, firmas):
         lineas = [(titulo, "", bool(puntos))]
         if puntos:
             lineas.append(("", "", True))
-        lineas.extend(parrafos(n, puntos))
+        lineas.extend(parrafos(n, puntos, incluir_tablas=True))
         if puntos:
             lineas.append(("", "", False))
         for indice, (fuerte, texto, seguir) in enumerate(lineas):
@@ -188,7 +190,7 @@ def word(d, secciones, fotos, laminas, inspector, firmas):
             dividir = OxmlElement("w:cantSplit")
             # Preferir cortes entre filas para conservar el marco. Permitir que
             # los textos extensos fluyan sin desplazar el inicio de la seccion.
-            dividir.set(qn("w:val"), "1" if len(fuerte) + len(texto) <= 1200 else "0")
+            dividir.set(qn("w:val"), "1" if not isinstance(texto, dict) and len(fuerte) + len(texto) <= 1200 else "0")
             fila.get_or_add_trPr().append(dividir)
             bordes = celda._tc.tcPr.find(qn("w:tcBorders"))
             for lado, interno in (("top", indice > 0), ("bottom", indice < len(lineas)-1)):
@@ -201,6 +203,12 @@ def word(d, secciones, fotos, laminas, inspector, firmas):
                 if inferior is not None:
                     bordes.remove(inferior)
             p = celda.paragraphs[0]
+            if isinstance(texto, dict):
+                celda.width = Pt(536)
+                tablas_excel.word(celda, texto)
+                p._p.getparent().remove(p._p)
+                celda.paragraphs[-1].paragraph_format.line_spacing = Pt(1)
+                continue
             escribir(p, fuerte, texto, 3)
             fmt = p.paragraph_format
             fmt.page_break_before = False
@@ -339,7 +347,17 @@ def pdf(d, secciones, fotos, laminas, inspector, firmas):
     for n, titulo, puntos in desarrollo(secciones):
         contenido = []
         prefijo = "<b>" + escape(titulo) + "</b><br/><br/>"
-        for fuerte, texto, seguir in parrafos(n, puntos):
+        for fuerte, texto, seguir in parrafos(n, puntos, incluir_tablas=True):
+            if isinstance(texto, dict):
+                # Una tabla independiente puede continuar en otra página y repetir su cabecera.
+                if prefijo:
+                    contenido.append(Paragraph(prefijo, justificado))
+                    prefijo = ""
+                if contenido:
+                    tabla([[contenido]], [540], dividir=True, azul=n<=2)
+                    contenido = []
+                tablas_excel.pdf(elementos, texto, 536)
+                continue
             if not fuerte and not texto and not prefijo:
                 contenido.append(Spacer(1,13))
                 continue
