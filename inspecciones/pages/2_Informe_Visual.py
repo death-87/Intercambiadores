@@ -1,4 +1,4 @@
-from inspecciones import tablas_excel
+from inspecciones import tablas_excel, referencias_fotos
 from inspecciones.temas import editar_temas, leer_punto, numerados, restaurar
 from inspecciones import exportacion, versiones_iv
 from xml.sax.saxutils import escape
@@ -657,7 +657,7 @@ def generar_pdf_plantilla_inspeccion(datos_encabezado, secciones_dinamicas, imag
                 titulo_sub = f"{num_sub} {sub['titulo']}" if sub['titulo'] else num_sub
                 story.append(Paragraph(escape(titulo_sub), subsec_heading_style))
                 if sub["contenido"] or not (sub.get("temas") or sub.get("tabla")):
-                    story.append(Paragraph(escape(sub['contenido'] or "-").replace("\n", "<br/>"), text_style))
+                    story.append(Paragraph(referencias_fotos.pdf(sub['contenido'] or "-").replace("\n", "<br/>"), text_style))
                 if sub.get("tabla"):
                     tablas_excel.pdf(story, sub["tabla"], doc.width - 12)
 
@@ -926,10 +926,12 @@ def generar_word_plantilla_inspeccion(datos_encabezado, secciones_dinamicas, ima
                 p_cont = doc.add_paragraph()
                 p_cont.paragraph_format.space_before = Pt(1)
                 p_cont.paragraph_format.space_after = Pt(3)
-                r_cont = p_cont.add_run(sub['contenido'] if sub['contenido'] else "-")
-                r_cont.font.name = "Calibri"
-                r_cont.font.size = Pt(11)
-                r_cont.font.color.rgb = RGBColor(0x1F, 0x29, 0x37)
+                for parte, negrita in referencias_fotos.fragmentos(sub['contenido'] or "-"):
+                    r_cont = p_cont.add_run(parte)
+                    r_cont.bold = negrita
+                    r_cont.font.name = "Calibri"
+                    r_cont.font.size = Pt(11)
+                    r_cont.font.color.rgb = RGBColor(0x1F, 0x29, 0x37)
                 if sub.get("tabla"):
                     tablas_excel.word(doc, sub["tabla"])
 
@@ -1385,7 +1387,7 @@ contenido_actual = json.dumps({"formato": modo_exportacion, "sigla": sigla_archi
     "fotos": manifiesto_imagenes(imagenes_procesadas), "esquemas": manifiesto_imagenes(esquemas_procesados),
     "firmas": [fv.huella(b) if b else "" for b in firmas_adjuntas],
     "inspector": inspector_firma, "carpeta": drive_folder_input}, default=str, sort_keys=True, ensure_ascii=False)
-huella = hashlib.sha256(contenido_actual.encode("utf-8")).hexdigest()
+huella = hashlib.sha256(("refs-foto-v1:" + contenido_actual).encode("utf-8")).hexdigest()
 if fotos_originales:
     if st.button("Preparar respaldo ZIP de fotos"):
         st.session_state["zip_visual"] = (huella, fv.respaldo_zip(fotos_orientadas, imagenes_procesadas))

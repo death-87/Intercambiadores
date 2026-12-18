@@ -6,7 +6,7 @@ import re
 from xml.sax.saxutils import escape
 
 from .temas import numerados
-from . import distribucion_esquemas as esquemas, firmas_visuales, tablas_excel
+from . import distribucion_esquemas as esquemas, firmas_visuales, tablas_excel, referencias_fotos
 
 TITULO = "INFORME DE INSPECCIÓN VISUAL"
 LOGO = Path(__file__).with_name("logo.png")
@@ -151,9 +151,10 @@ def word(d, secciones, fotos, laminas, inspector, firmas):
             fila.get_or_add_trPr().append(OxmlElement("w:cantSplit"))
         return [_Cell(c, doc) for c in fila.tc_lst]
 
-    def escribir(p, fuerte="", texto="", alinear=0, fuente="Calibri Light"):
+    def escribir(p, fuerte="", texto="", alinear=0, fuente="Calibri Light", referencias=False):
         p.alignment = alinear
-        for valor, negrita in [(fuerte, True), (texto, False)]:
+        partes = referencias_fotos.fragmentos(texto) if referencias else [(texto, False)]
+        for valor, negrita in [(fuerte, True), *partes]:
             if valor:
                 r = p.add_run(str(valor))
                 r.bold, r.font.name, r.font.size = negrita, fuente, Pt(11)
@@ -209,7 +210,7 @@ def word(d, secciones, fotos, laminas, inspector, firmas):
                 p._p.getparent().remove(p._p)
                 celda.paragraphs[-1].paragraph_format.line_spacing = Pt(1)
                 continue
-            escribir(p, fuerte, texto, 3)
+            escribir(p, fuerte, texto, 3, referencias=True)
             fmt = p.paragraph_format
             fmt.page_break_before = False
             fmt.keep_together = False
@@ -361,7 +362,7 @@ def pdf(d, secciones, fotos, laminas, inspector, firmas):
             if not fuerte and not texto and not prefijo:
                 contenido.append(Spacer(1,13))
                 continue
-            linea = ("<b>" + escape(fuerte) + "</b>" if fuerte else "") + escape(texto)
+            linea = ("<b>" + escape(fuerte) + "</b>" if fuerte else "") + referencias_fotos.pdf(texto)
             if seguir:
                 prefijo += linea + "<br/>"
             else:
