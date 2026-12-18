@@ -1,4 +1,5 @@
 """Fotos de Informe Visual. Las copias se guardan en el libro del historial."""
+import re
 from base64 import b64decode, b64encode
 from hashlib import sha256
 from io import BytesIO
@@ -7,6 +8,7 @@ from zipfile import ZipFile
 import streamlit as st
 from PIL import Image, ImageOps
 
+from inspecciones.temas import numerados
 from inspecciones.anotaciones import clave_foto, boton_marcar
 
 HOJA = "FOTOS_INFORMES_V1"
@@ -134,9 +136,88 @@ def agregar(clave):
     estado["aviso_fotos"] = nuevas, errores
 
 
+# b"" reserva un número. Nunca se almacena como archivo de imagen.
+def reservar():
+    e = st.session_state
+    fotos = e.setdefault(FOTOS, [])
+    i = len(fotos)
+    fotos.append((b"", ""))
+    e[f"img_resguardada_{i}"] = ""
+    e.pop("exportacion_visual", None)
+
+
+def adjuntar(i, key):
+    e = st.session_state
+    archivo = e.get(key)
+    if not archivo:
+        return
+    try:
+        if i >= len(e[FOTOS]) or e[FOTOS][i][0]:
+            raise ValueError("La posición ya cambió. Revisa el número de foto.")
+        reemplazar(i, clave_foto(i, b""), archivo)
+        reiniciar_carga()
+    except Exception as exc:
+        reiniciar_carga()
+        e["aviso_fotos"] = 0, [str(exc) if isinstance(exc, ValueError) else "No se pudo leer la imagen."]
+
+
+def quitar_imagen(i):
+    e = st.session_state
+    datos, pie = e[FOTOS][i]
+    e[FOTOS][i] = (b"", e.get(f"img_resguardada_{i}", pie))
+    e.setdefault("marcas_visuales", {}).pop(clave_foto(i, datos), None)
+    if not any(b == datos for b, _ in e[FOTOS]):
+        e.setdefault("fotos_manuales", set()).discard(huella(datos))
+    e.pop("exportacion_visual", None)
+    reiniciar_carga()
+
+
+def referencias(secciones):
+    refs = {}
+    for n, sec in secciones.items():
+        for num, punto in numerados(n, sec.get("subpuntos", [])):
+            for m in re.finditer(r"\bfoto(?:graf[ií]a)?\s*(?:n(?:[uú]mero|ro)?\.?\s*[º°o]?)?\s*[:#]?\s*(\d{1,4})\b",
+                                 punto.get("contenido", ""), re.I):
+                refs.setdefault(int(m[1]), set()).add(num)
+    return refs
+
+
+def revisar_referencias(secciones, fotos):
+    refs = referencias(secciones)
+    posiciones = set(range(1, len(fotos)+1))
+    faltan = sorted(set(refs) - posiciones)
+    sin_cita = sorted(posiciones - set(refs))
+    if faltan:
+        st.warning("El texto menciona fotos sin posición reservada: " + ", ".join(map(str, faltan)))
+    if sin_cita:
+        st.caption("Sin referencia en los subpuntos: " + ", ".join(map(str, sin_cita)) +
+                   ". Ejemplo de cita: Ver foto N.º 1.")
+    if fotos:
+        st.caption("Al mover o borrar posiciones, revisa las referencias del texto.")
+
+
+def pendiente(i):
+    e = st.session_state
+    st.markdown(f"**Foto {i+1} · Imagen pendiente**")
+    pie = f"img_resguardada_{i}"
+    e.setdefault(pie, e[FOTOS][i][1])
+    titulo = st.text_input(f"Título de foto {i+1}", key=pie, placeholder="Describe la foto que agregarás")
+    key = f"pendiente_{i}_{e.get('version_fotos', 0)}"
+    st.file_uploader(f"Agregar imagen a la foto {i+1}", type=["jpg", "jpeg", "png", "webp", "heic", "heif"],
+                     key=key, on_change=adjuntar, args=(i, key))
+    st.button("Eliminar posición", key=f"quitar_{i}", on_click=cambiar, args=(i, 0))
+    return titulo
+
+
 def panel_carga():
     estado = st.session_state
-    st.markdown("##### Subir fotos desde tu dispositivo")
+    st.button("＋ Agregar título sin imagen", key="reservar_foto", on_click=reservar)
+    pendientes = [str(i) for i, (b, _) in enumerate(estado[FOTOS], 1) if not b]
+    if pendientes:
+        st.info("Imágenes pendientes · " + ", ".join(pendientes) +
+                ". Usa el selector de cada título para completar las fotos en cualquier orden. "
+                "Al exportar se indicará «Imagen pendiente» en las posiciones vacías.")
+    st.markdown("##### Agregar fotos al final del informe")
     st.caption("Selecciona una o varias fotos. Hasta 40 por informe, 25 MB por archivo. "
                "Se crean copias JPEG de hasta 2048 px sin ubicación GPS. Conserva los originales.")
     clave = f"carga_visual_{estado.get('version_fotos', 0)}"
@@ -160,9 +241,14 @@ def organizar(orden, origen=None):
     capas = estado.get("marcas_visuales", {})
     entradas = [(b, estado.get(f"img_resguardada_{i}", pie), capas.get(clave_foto(i, b), {}))
                 for i, (b, pie) in enumerate(previas)]
-    nuevas = [(b, pie, {}) for b, pie in (origen or [])] + [entradas[i] for i in orden]
+    nuevas = [entradas[i] for i in orden]
+    drive = [(b, pie, {}) for b, pie in (origen or [])]
+    if any(not b for b, _, _ in nuevas):
+        nuevas.extend(drive)
+    else:
+        nuevas = drive + nuevas
     estado[FOTOS] = [(b, pie) for b, pie, _ in nuevas]
-    estado["marcas_visuales"] = {clave_foto(i, b): capa for i, (b, _, capa) in enumerate(nuevas)}
+    estado["marcas_visuales"] = {clave_foto(i, b): capa for i, (b, _, capa) in enumerate(nuevas) if b}
     estado.setdefault("fotos_manuales", set()).intersection_update(huella(b) for b, _, _ in nuevas)
     for i, (_, pie, _) in enumerate(nuevas):
         estado[f"img_resguardada_{i}"] = pie
@@ -176,6 +262,7 @@ def cambiar(i, paso):
     else:
         orden.pop(i)
     organizar(orden)
+    reiniciar_carga()
 
 
 @st.cache_data(max_entries=48, ttl=600, show_spinner=False)
@@ -275,6 +362,8 @@ def barra_foto(i, cantidad, clave, giro, orientada_foto, registro):
                       disabled=paso == 0 and not giro, on_click=girar, args=(i, paso))
         if st.button("", icon=":material/swap_horiz:", key=f"reemplazar_iv_{i}", help="Reemplazar foto"):
             abrir_reemplazo(i, clave)
+        st.button("", icon=":material/hide_image:", key=f"vaciar_{i}", help="Quitar imagen y conservar título y número",
+                  on_click=quitar_imagen, args=(i,))
         st.button("", icon=":material/delete_outline:", key=f"quitar_{i}",
                   help="Quitar esta foto del informe sin borrar el archivo original",
                   on_click=cambiar, args=(i, 0))
@@ -285,6 +374,9 @@ def respaldo_zip(fotos, vistas):
     titulos = []
     with ZipFile(buf, "w") as z:
         for n, ((datos, pie), (vista, _)) in enumerate(zip(fotos, vistas), 1):
+            if not datos:
+                titulos.append(f"Foto_{n:03d} (pendiente)  {pie}")
+                continue
             with Image.open(BytesIO(datos)) as img:
                 ext = (img.format or "jpg").lower()
             nombre = f"Foto_{n:03d}.{ext}"

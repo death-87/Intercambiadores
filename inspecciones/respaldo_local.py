@@ -29,6 +29,10 @@ def crear(e):
         for lista, pref, capas, _ in GRUPOS:
             datos[lista] = []
             for i,(b,pie) in enumerate(e.get(lista, [])):
+                if not b and pref == "img_resguardada":
+                    datos["version"] = 2
+                    datos[lista].append([e.get(f"{pref}_{i}",pie), {}, None])
+                    continue
                 z.writestr(f"{pref}/{i}.img", b)
                 capa = e.get(capas,{}).get(clave_foto(i,b),{})
                 datos[lista].append([e.get(f"{pref}_{i}",pie),capa,huella(b)])
@@ -42,7 +46,7 @@ def leer(blob):
             raise ValueError()
         d = json.loads(z.read("informe.json"))
         e = d["campos"]
-        if d["version"] != 1 or not isinstance(e,dict):
+        if d["version"] not in (1, 2) or not isinstance(e,dict):
             raise ValueError()
         for k,v in e.items():
             if not permitido(k):
@@ -61,6 +65,12 @@ def leer(blob):
         for lista,pref,capas,ids in GRUPOS:
             e[lista], e[capas], e[ids] = [],{},set()
             for i,(pie,capa,firma) in enumerate(d[lista]):
+                if firma is None and d["version"] == 2 and pref == "img_resguardada":
+                    if not isinstance(pie, str) or capa != {}:
+                        raise ValueError()
+                    e[lista].append((b"", pie))
+                    e[f"{pref}_{i}"] = pie
+                    continue
                 b = z.read(f"{pref}/{i}.img")
                 if huella(b)!=firma or not isinstance(pie,str) or capa.get("giro",0) not in range(4):
                     raise ValueError()
@@ -93,7 +103,7 @@ def panel(limpiar):
     if e.pop("iv_restaurado",False):
         st.success("Borrador restaurado localmente. Revisa los datos antes de guardar.")
     with st.expander("Respaldo completo del borrador · Descargar o restaurar"):
-        st.caption("Incluye texto, tablas, fotos cargadas, títulos, esquemas, anotaciones y ajustes. Las firmas adjuntas y enlaces de Drive quedan fuera. Descarga otra copia después de editar.")
+        st.caption("Incluye texto, tablas, títulos sin imagen, fotos cargadas, títulos, esquemas, anotaciones y ajustes. Las firmas adjuntas y enlaces de Drive quedan fuera. Descarga otra copia después de editar.")
         if st.button("Preparar respaldo completo"):
             try:
                 blob = crear(e)
@@ -110,6 +120,7 @@ def panel(limpiar):
                 st.error("ZIP incompatible o dañado. El borrador se conserva.")
                 return
             n,m = [len(datos[g[0]]) for g in GRUPOS]
-            st.text(f"Informe {datos.get('num_informe','')} · {datos.get('tag','')} · {n} fotos · {m} esquemas")
+            pendientes = sum(not b for b, _ in datos[GRUPOS[0][0]])
+            st.text(f"Informe {datos.get('num_informe','')} · {datos.get('tag','')} · {n-pendientes} fotos · {pendientes} pendientes · {m} esquemas")
             ok = st.checkbox("Confirmo reemplazar el borrador abierto, incluidas las fotos. El historial se conserva.",key="ok_"+huella(archivo.getvalue()))
             st.button("Restaurar borrador",disabled=not ok,on_click=restaurar,args=(limpiar,datos))

@@ -112,6 +112,7 @@ def titulo_pdf(n, texto):
 
 def manifiesto_imagenes(imagenes):
     return [{"sha256": hashlib.sha256(datos).hexdigest(), "leyenda": leyenda}
+            if datos else {"sha256": None, "leyenda": leyenda, "pendiente": True}
             for datos, leyenda in imagenes]
 
 
@@ -119,10 +120,10 @@ def restaurar_imagenes(imagenes, manifiesto):
     if manifiesto is None:
         return imagenes
     disponibles = {hashlib.sha256(datos).hexdigest(): datos for datos, _ in imagenes}
-    faltantes = [m for m in manifiesto if m["sha256"] not in disponibles]
+    faltantes = [m for m in manifiesto if not m.get("pendiente") and m["sha256"] not in disponibles]
     if faltantes:
         raise ValueError("Las imágenes de Drive cambiaron o faltan archivos del informe guardado. Restaura la carpeta antes de recuperar esta versión.")
-    return [(disponibles[m["sha256"]], m["leyenda"]) for m in manifiesto]
+    return [(b"" if m.get("pendiente") else disponibles[m["sha256"]], m["leyenda"]) for m in manifiesto]
 
 
 def insertar_imagen_word(parrafo, datos, ancho, alto):
@@ -681,13 +682,13 @@ def generar_pdf_plantilla_inspeccion(datos_encabezado, secciones_dinamicas, imag
             if ultima and not esquemas_procesados:
                 filas_foto = ((len(imagenes_procesadas) - 1) % 6) // 2 + 1
                 alto_foto = min(alto_foto, (480 - extra_firmas) / filas_foto)
-            img_obj1 = RLImage(BytesIO(img_bytes1), width=9.33*cm, height=alto_foto, kind="proportional")
+            img_obj1 = RLImage(BytesIO(img_bytes1), width=9.33*cm, height=alto_foto, kind="proportional") if img_bytes1 else Paragraph("Imagen pendiente", cell_body)
             cell1 = [img_obj1, Paragraph(f"<font size=8><b>{titulo_pdf(i+1, label1)}</b></font>", cell_body)]
             row_cells.append(cell1)
 
             if i + 1 < len(imagenes_procesadas):
                 img_bytes2, label2 = imagenes_procesadas[i+1]
-                img_obj2 = RLImage(BytesIO(img_bytes2), width=9.33*cm, height=alto_foto, kind="proportional")
+                img_obj2 = RLImage(BytesIO(img_bytes2), width=9.33*cm, height=alto_foto, kind="proportional") if img_bytes2 else Paragraph("Imagen pendiente", cell_body)
                 cell2 = [img_obj2, Paragraph(f"<font size=8><b>{titulo_pdf(i+2, label2)}</b></font>", cell_body)]
                 row_cells.append(cell2)
             else:
@@ -984,7 +985,10 @@ def generar_word_plantilla_inspeccion(datos_encabezado, secciones_dinamicas, ima
                 p1.alignment = WD_ALIGN_PARAGRAPH.CENTER
                 p1.paragraph_format.space_before = Pt(0)
                 p1.paragraph_format.space_after = Pt(0)
-                insertar_imagen_word(p1, img_data1, 3.25, alto_foto)
+                if img_data1:
+                    insertar_imagen_word(p1, img_data1, 3.25, alto_foto)
+                else:
+                    p1.add_run("Imagen pendiente")
 
                 p1_sub = row_cells[0].add_paragraph()
                 p1_sub.alignment = WD_ALIGN_PARAGRAPH.CENTER
@@ -1008,7 +1012,10 @@ def generar_word_plantilla_inspeccion(datos_encabezado, secciones_dinamicas, ima
                     p2.alignment = WD_ALIGN_PARAGRAPH.CENTER
                     p2.paragraph_format.space_before = Pt(0)
                     p2.paragraph_format.space_after = Pt(0)
-                    insertar_imagen_word(p2, img_data2, 3.25, alto_foto)
+                    if img_data2:
+                        insertar_imagen_word(p2, img_data2, 3.25, alto_foto)
+                    else:
+                        p2.add_run("Imagen pendiente")
 
                     p2_sub = row_cells[1].add_paragraph()
                     p2_sub.alignment = WD_ALIGN_PARAGRAPH.CENTER
@@ -1161,7 +1168,7 @@ if btn_cargar:
             st.session_state["imagenes_cargadas_resguardo"] = datos_cargados["imagenes_procesadas"]
             st.session_state["esquemas_cargados_resguardo"] = datos_cargados["esquemas_procesados"]
             st.success(f"Informe {informe_sel} cargado · {len(sec_loaded)} secciones · "
-                       f"{len(datos_cargados['imagenes_procesadas'])} fotos · "
+                       f"{len(datos_cargados['imagenes_procesadas'])} registros fotográficos · "
                        f"{len(datos_cargados['esquemas_procesados'])} esquemas. Revisa el formulario más abajo.")
         else:
             st.warning("El formulario no cambió. Puedes consultar el texto guardado sin descargar imágenes.")
@@ -1262,6 +1269,7 @@ fotos_orientadas = []
 esquemas_procesados = []
 
 fv.panel_carga()
+fv.revisar_referencias(secciones_dinamicas, st.session_state[fv.FOTOS])
 st.markdown("##### Google Drive (opcional)")
 drive_folder_input = st.text_input(
     "Pegar URL o ID de Carpeta en Google Drive con las fotos y esquemas:",
@@ -1276,7 +1284,7 @@ if st.button("📥 CARGAR ARCHIVOS DESDE GOOGLE DRIVE", use_container_width=True
             if imgs_drive or esq_drive:
                 manuales = st.session_state.get("fotos_manuales", set())
                 conservar = [i for i, (datos, _) in enumerate(st.session_state[fv.FOTOS])
-                             if fv.huella(datos) in manuales]
+                             if not datos or fv.huella(datos) in manuales]
                 fv.organizar(conservar, [(datos, pie) for datos, pie in imgs_drive if fv.huella(datos) not in manuales])
                 ev.mezclar_drive(esq_drive)
 
@@ -1296,6 +1304,12 @@ if st.session_state.get("imagenes_cargadas_resguardo"):
     cols = st.columns(3)
     for index, (img_bytes, pie_orig) in enumerate(imgs_res):
         with cols[index % 3], st.container(border=True, key=f"foto_iv_{index}"):
+            if not img_bytes:
+                reserva = (b"", fv.pendiente(index))
+                fotos_orientadas.append(reserva)
+                fotos_originales.append(reserva)
+                imagenes_procesadas.append(reserva)
+                continue
             clave = clave_foto(index, img_bytes)
             registro = st.session_state.setdefault("marcas_visuales", {}).setdefault(clave, {})
             giro = registro.get("giro", 0)
@@ -1342,7 +1356,7 @@ datos_encabezado = {
 st.markdown("---")
 st.markdown("#### 💾 Resguardo del Informe")
 
-carpeta_coherente = not (imagenes_procesadas or esquemas_procesados) or drive_folder_input == st.session_state.get("carpeta_imagenes_actual", "")
+carpeta_coherente = not (any(b for b, _ in imagenes_procesadas) or esquemas_procesados) or drive_folder_input == st.session_state.get("carpeta_imagenes_actual", "")
 if not carpeta_coherente:
     st.warning("Cambiaste la carpeta de Drive. Carga sus imágenes antes de guardar o exportar.")
 guardar_iv = st.button("💾 Resguardar informe, fotos y esquemas", type="primary", use_container_width=True, disabled=not carpeta_coherente)

@@ -31,6 +31,9 @@ def archivos(numero, preparado, fotos, vistas, esquemas):
     titulos = []
     for tipo, lista in (("Foto", fotos), ("Esquema", esquemas)):
         for i, (datos, pie) in enumerate(lista, 1):
+            if tipo == "Foto" and not datos:
+                titulos.append(f"Foto_{i:03d} (pendiente)  {pie}")
+                continue
             with Image.open(BytesIO(datos)) as imagen:
                 formato = imagen.format
             nombre = f"{tipo}_{i:03d}.{formato.lower()}"

@@ -26,7 +26,7 @@ def leer(hoja, indice, numero):
 
 
 def requiere_drive(media):
-    return any(media.get(k) is None or any(not m.get("manual") for m in media[k])
+    return any(media.get(k) is None or any(not m.get("pendiente") and not m.get("manual") for m in media[k])
                for k in ("fotos", "esquemas"))
 
 
@@ -42,5 +42,5 @@ def vista(fila, secciones, media):
     for k in ("fotos", "esquemas"):
         if media.get(k):
             lineas.append("\n" + k.capitalize())
-            lineas.extend(f"{i}. {m.get('leyenda', '')}" for i, m in enumerate(media[k], 1))
+            lineas.extend(f"{i}. {m.get('leyenda', '')}" + (" (pendiente)" if m.get("pendiente") else "") for i, m in enumerate(media[k], 1))
     return "\n".join(lineas)

@@ -236,7 +236,10 @@ def word(d, secciones, fotos, laminas, inspector, firmas):
                     p = imgs[j].paragraphs[0]
                     p.alignment = 1
                     p.paragraph_format.keep_with_next = True
-                    insertar(p, imagen, FOTO[0], alto)
+                    if imagen:
+                        insertar(p, imagen, FOTO[0], alto)
+                    else:
+                        p.add_run("Imagen pendiente")
                     pie = pies[j].paragraphs[0]
                     escribir(pie, texto=texto, fuente="Calibri")
                     pie.paragraph_format.line_spacing = Pt(13)
@@ -360,7 +363,7 @@ def pdf(d, secciones, fotos, laminas, inspector, firmas):
             for par_fotos in contenido:
                 imgs, pies = [], []
                 for imagen, texto in par_fotos:
-                    imgs.append(Image(BytesIO(imagen), width=FOTO[0], height=alto, kind="proportional"))
+                    imgs.append(Image(BytesIO(imagen), width=FOTO[0], height=alto, kind="proportional") if imagen else par("Imagen pendiente"))
                     pies.append(par(texto))
                 vacio = [""]*(2-len(imgs))
                 tabla([imgs+vacio, pies+vacio], anchos(10), [("ALIGN",(0,0),(-1,0),"CENTER")])
