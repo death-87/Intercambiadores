@@ -1,3 +1,4 @@
+from inspecciones.cuota_sheets import ClienteLecturas, fila_actual
 from inspecciones import tablas_excel, referencias_fotos
 from inspecciones.temas import editar_temas, leer_punto, numerados, restaurar
 from inspecciones import exportacion, versiones_iv
@@ -224,7 +225,7 @@ def obtener_credenciales_service_account():
 @st.cache_resource
 def conectar_google_sheets():
     credentials = obtener_credenciales_service_account()
-    client = gspread.authorize(credentials)
+    client = gspread.authorize(credentials, http_client=ClienteLecturas)
     client.set_timeout((10, 45))
     return client.open_by_key(SPREADSHEET_ID)
 
@@ -372,7 +373,7 @@ def cargar_base_equipos():
     try:
         client = conectar_google_sheets()
         ws = client.worksheet("BASE EQUIPOS")
-        filas = ws.get_all_values()
+        filas = ws.get("A:H")
 
         if len(filas) <= 1:
             return pd.DataFrame(columns=["UNIDAD", "TAG", "DESCRIPCION", "ACA"])
@@ -393,8 +394,16 @@ def cargar_base_equipos():
                 })
 
         return pd.DataFrame(datos)
+    except gspread.exceptions.APIError:
+        raise
     except Exception:
         return pd.DataFrame(columns=["UNIDAD", "TAG", "DESCRIPCION", "ACA"])
+
+
+@st.cache_resource(ttl=300, show_spinner=False)
+def hoja_versiones_iv():
+    # La referencia de la pestaña se reutiliza, pero cada copia se lee y verifica.
+    return versiones_iv.abrir(conectar_google_sheets(), True)
 
 
 def obtener_o_crear_hoja_historial():
@@ -421,7 +430,6 @@ def guardar_resguardo_informe(datos_encabezado, secciones_dinamicas, drive_link,
         if not num_inf:
             return False, "Debe ingresar un N.º DE INFORME para poder resguardar."
 
-        filas = ws.get_all_values()
         secciones_serializables = {str(k): v for k, v in secciones_dinamicas.items()}
         secciones_serializables["_media"] = {"fotos": manifiesto_imagenes(fotos), "esquemas": manifiesto_imagenes(esquemas)}
         secciones_serializables["_media"]["responsables"] = datos_encabezado.get("responsables", {})
@@ -461,11 +469,7 @@ def guardar_resguardo_informe(datos_encabezado, secciones_dinamicas, drive_link,
             str(drive_link)
         ]
 
-        fila_idx = None
-        for idx, f in enumerate(filas[1:], start=2):
-            if len(f) > 0 and f[0].strip().upper() == num_inf.upper():
-                fila_idx = idx
-                break
+        fila_idx = fila_actual(ws, num_inf)
 
         if fila_idx and st.session_state.get("usuario_actual") != "jnavarrete":
             return False, "Solo jnavarrete puede modificar un informe guardado. Para crear otro, utiliza un número de informe nuevo."
@@ -474,6 +478,9 @@ def guardar_resguardo_informe(datos_encabezado, secciones_dinamicas, drive_link,
                 fv.guardar_fotos(conectar_google_sheets(), fotos + esquemas, ids_manuales | ids_esquemas)
             except Exception:
                 return False, "No se pudo verificar el respaldo de las fotos y esquemas. El historial no se actualizó. Descarga el ZIP y revisa los permisos y la capacidad de Google Sheets."
+            # El respaldo de fotos puede tardar. No sobrescribir una fila desplazada.
+            if fila_actual(ws, num_inf) != fila_idx:
+                return False, "El historial cambió. Actualiza la lista antes de guardar."
         if fila_idx:
             ws.update(range_name=f"A{fila_idx}:L{fila_idx}", values=[fila_nueva], value_input_option="RAW")
             mensaje = f"✅ Informe '{num_inf}' actualizado correctamente en Google Sheets."
@@ -481,7 +488,7 @@ def guardar_resguardo_informe(datos_encabezado, secciones_dinamicas, drive_link,
             ws.append_row(fila_nueva, value_input_option="RAW")
             mensaje = f"✅ Informe '{num_inf}' resguardado exitosamente en Google Sheets."
 
-        st.cache_data.clear()
+        indice_informes.clear()
         if ids_manuales:
             mensaje += f" Fotos manuales guardadas y verificadas: {len(ids_manuales)}."
         if ids_esquemas:
@@ -492,11 +499,21 @@ def guardar_resguardo_informe(datos_encabezado, secciones_dinamicas, drive_link,
         return False, f"Error al guardar el informe: {e}"
 
 
+@st.cache_data(ttl=300, show_spinner=False)
+def indice_informes(libro_id):
+    # Solo números, TAG y filas. El informe seleccionado se lee y verifica en vivo.
+    return lectura.historial(obtener_o_crear_hoja_historial())
+
+
 def obtener_lista_informes_guardados():
     try:
-        return lectura.historial(obtener_o_crear_hoja_historial())
+        return indice_informes(SPREADSHEET_ID)
     except Exception as exc:
-        st.error(f"No se pudo consultar el historial de informes. {exc}")
+        if getattr(getattr(exc, "response", None), "status_code", None) == 429:
+            st.warning("Google Sheets sigue limitando las lecturas. El borrador se conserva. "
+                       "Espera un minuto y pulsa Actualizar historial.")
+        else:
+            st.error(f"No se pudo consultar el historial de informes. {exc}")
         return []
 
 
@@ -515,13 +532,16 @@ def cargar_datos_informe(num_informe_sel, indice, progreso):
                 raise ValueError(mensaje)
 
         manuales = {m["sha256"] for m in media.get("fotos", []) if m.get("manual")}
-        if manuales:
-            progreso.info(f"Recuperando {len(manuales)} fotografías del respaldo…")
-            imgs_recuperadas.extend(fv.leer_fotos(conectar_google_sheets(), sorted(manuales)))
-        imgs_recuperadas = restaurar_imagenes(imgs_recuperadas, media.get("fotos"))
         ids_esquemas = {m["sha256"] for m in media.get("esquemas", []) if m.get("manual")}
-        if ids_esquemas:
-            esquemas_recuperados.extend(fv.leer_fotos(conectar_google_sheets(), sorted(ids_esquemas)))
+        if manuales or ids_esquemas:
+            progreso.info("Recuperando fotografías y esquemas del respaldo…")
+            for imagen in fv.leer_fotos(conectar_google_sheets(), sorted(manuales | ids_esquemas)):
+                clave = fv.huella(imagen[0])
+                if clave in manuales:
+                    imgs_recuperadas.append(imagen)
+                if clave in ids_esquemas:
+                    esquemas_recuperados.append(imagen)
+        imgs_recuperadas = restaurar_imagenes(imgs_recuperadas, media.get("fotos"))
         esquemas_recuperados = restaurar_imagenes(esquemas_recuperados, media.get("esquemas"))
         return {
             "envio": media.get("envio", {}),
@@ -547,7 +567,10 @@ def cargar_datos_informe(num_informe_sel, indice, progreso):
             "esquemas_procesados": esquemas_recuperados
         }
     except Exception as e:
-        st.error(f"Error al cargar el informe: {e}")
+        if getattr(getattr(e, "response", None), "status_code", None) == 429:
+            st.warning("Google Sheets sigue limitando las lecturas. Espera un minuto y vuelve a cargar el informe.")
+        else:
+            st.error(f"Error al cargar el informe: {e}")
     return None
 
 
@@ -556,13 +579,11 @@ def eliminar_informe_guardado(num_informe_sel):
         return False, 'Solo jnavarrete puede eliminar informes guardados.'
     try:
         ws = obtener_o_crear_hoja_historial()
-        filas = ws.get_all_values()
-
-        for idx, f in enumerate(filas[1:], start=2):
-            if len(f) > 0 and f[0].strip().upper() == num_informe_sel.strip().upper():
-                ws.delete_rows(idx)
-                st.cache_data.clear()
-                return True, f"🗑️ El informe '{num_informe_sel}' fue eliminado con éxito de Google Sheets."
+        idx = fila_actual(ws, num_informe_sel)
+        if idx:
+            ws.delete_rows(idx)
+            indice_informes.clear()
+            return True, f"🗑️ El informe '{num_informe_sel}' fue eliminado con éxito de Google Sheets."
 
         return False, "No se encontró el informe especificado para eliminar."
     except Exception as e:
@@ -1086,7 +1107,11 @@ if st.session_state.pop("aviso_nuevo_informe", False):
     st.success("Nuevo informe listo. Completa Encabezado e Identificación más abajo. Los informes guardados siguen disponibles.")
 
 
-df_equipos = cargar_base_equipos()
+try:
+    df_equipos = cargar_base_equipos()
+except gspread.exceptions.APIError:
+    st.warning("No se pudo leer la base de equipos. Puedes continuar editando el formulario.")
+    df_equipos = pd.DataFrame(columns=["UNIDAD", "TAG", "DESCRIPCION", "ACA"])
 
 if "imagenes_cargadas_resguardo" not in st.session_state:
     st.session_state["imagenes_cargadas_resguardo"] = []
@@ -1095,6 +1120,8 @@ if "esquemas_cargados_resguardo" not in st.session_state:
 
 # CARGAR O ELIMINAR INFORMES PREVIAMENTE RESGUARDADOS
 st.markdown("### 📂 Cargar o Eliminar Informe Resguardado")
+if st.button("Actualizar historial", help="La lista se conserva hasta 5 minutos. Actualízala para ver cambios externos."):
+    indice_informes.clear()
 historial_visual = obtener_lista_informes_guardados()
 tags_historial = sorted({equipo for _, _, equipo in historial_visual if equipo})
 equipo_elegido = st.selectbox("Filtrar historial por equipo (TAG)", ["Todos los equipos"] + tags_historial, key="filtro_tag_visual")
@@ -1368,7 +1395,7 @@ version_iv = versiones_iv.codificar({
     "esquemas": manifiesto_imagenes(esquemas_originales),
     "inspector": inspector_firma, "carpeta": drive_folder_input,
 })
-copiar_iv = versiones_iv.panel(st, conectar_google_sheets, version_iv, guardar_iv)
+copiar_iv = versiones_iv.panel(st, conectar_google_sheets, version_iv, guardar_iv, hoja_versiones_iv)
 if guardar_iv:
     with st.spinner("Guardando el informe y verificando sus fotografías..."):
         exito, msg = guardar_resguardo_informe(datos_encabezado, secciones_dinamicas, drive_folder_input, inspector_firma, fotos_originales, esquemas_originales)

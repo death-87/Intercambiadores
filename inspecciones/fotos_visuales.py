@@ -56,13 +56,17 @@ def indice(hoja):
 def leer_fotos(libro, ids):
     if not ids:
         return []
-    hoja = libro.worksheet(HOJA)
-    filas = indice(hoja)
+    return _leer_lotes(libro.worksheet(HOJA), ids)
+
+
+def _leer_lotes(hoja, ids, filas=None):
+    if filas is None:
+        filas = indice(hoja)
     if not set(ids).issubset(filas):
         raise ValueError("Faltan fotografías en el respaldo. Revisa la hoja de fotos.")
     resultado = []
-    for i in range(0, len(ids), 3):
-        grupo = ids[i:i+3]
+    for i in range(0, len(ids), 6):
+        grupo = ids[i:i+6]
         rangos = [f"B{filas[k]}:Z{filas[k]}" for k in grupo]
         bloques = hoja.batch_get(rangos)
         if len(bloques) != len(grupo):
@@ -83,6 +87,7 @@ def guardar_fotos(libro, fotos, ids):
         hoja = libro.add_worksheet(title=HOJA, rows=100, cols=26)
         hoja.append_row(["sha256"] + [f"jpeg_{i}" for i in range(1, 26)], value_input_option="RAW")
     existentes = indice(hoja)
+    nuevos = set()
     pendientes = []
     for datos, _ in fotos:
         k = huella(datos)
@@ -92,6 +97,7 @@ def guardar_fotos(libro, fotos, ids):
             raise ValueError("La fotografía excede el límite del respaldo.")
         codigo = b64encode(datos).decode("ascii")
         pendientes.append([k] + [codigo[i:i+44000] for i in range(0, len(codigo), 44000)])
+        nuevos.add(k)
         existentes[k] = True
         if sum(len(c) for fila in pendientes for c in fila) >= 650000:
             hoja.append_rows(pendientes, value_input_option="RAW")
@@ -99,7 +105,7 @@ def guardar_fotos(libro, fotos, ids):
     if pendientes:
         hoja.append_rows(pendientes, value_input_option="RAW")
     # No publicar el manifiesto hasta verificar los bytes de todas las imágenes.
-    leer_fotos(libro, sorted(ids))
+    _leer_lotes(hoja, sorted(ids), None if nuevos else existentes)
 
 
 def reiniciar_carga():

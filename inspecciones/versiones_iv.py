@@ -100,7 +100,7 @@ def descargas(st, v, uid):
     st.download_button("Descargar datos JSON", codificar(v), base + ".json", "application/json", key=base+"json")
 
 
-def panel(st, conectar, contenido, manual):
+def panel(st, conectar, contenido, manual, hoja_versiones=None):
     estado = st.session_state
     usuario = estado["usuario_actual"]
     v = json.loads(contenido)
@@ -115,13 +115,17 @@ def panel(st, conectar, contenido, manual):
 
     def copia(evento):
         try:
-            fecha = guardar(abrir(conectar(), True), contenido, usuario, evento)
+            hoja = hoja_versiones() if hoja_versiones else abrir(conectar(), True)
+            fecha = guardar(hoja, contenido, usuario, evento)
         except Exception:
+            if hoja_versiones:
+                hoja_versiones.clear()
             st.error("Copia sin verificar. Descarga ahora el TXT y el JSON y revisa la conexión o permisos de VERSIONES_IV.")
             descargas(st, v, "local_"+evento)
             return False
         estado["iv_ultima_version"] = (clave, fecha)
         estado.pop("iv_lista_versiones", None)
+        estado.pop("iv_vista_version", None)
         return True
 
     ultima = estado.get("iv_ultima_version")
@@ -138,6 +142,7 @@ def panel(st, conectar, contenido, manual):
             try:
                 hoja = abrir(conectar())
                 filas = hoja.get("A2:E") if hoja is not None else []
+                estado.pop("iv_vista_version", None)
                 opciones = {f"{r[2]} · {r[3]} · {r[4]} · {r[0][:8]}": (i, r[0])
                             for i, r in enumerate(filas, 2) if len(r) >= 5 and r[1].strip().upper() == num.upper()
                             and (usuario == "jnavarrete" or r[3] == usuario)}
@@ -150,7 +155,12 @@ def panel(st, conectar, contenido, manual):
                 nombre = st.selectbox("Fecha y autor", list(reversed(lista[2])))
                 fila, uid = lista[2][nombre]
                 try:
-                    anterior = leer(abrir(conectar()), fila, uid)
+                    vista = estado.get("iv_vista_version")
+                    if not vista or vista[:3] != (usuario, num, uid):
+                        anterior = leer(abrir(conectar()), fila, uid)
+                        estado["iv_vista_version"] = (usuario, num, uid, anterior)
+                    else:
+                        anterior = vista[3]
                     if anterior["datos"]["num_informe"].strip().upper() != num.upper():
                         raise ValueError()
                     st.text(texto(anterior))
