@@ -1,5 +1,5 @@
 from inspecciones.cuota_sheets import ClienteLecturas, fila_actual
-from inspecciones import tablas_excel, referencias_fotos
+from inspecciones import tablas_excel, referencias_fotos, fotos_apoyo as fa
 from inspecciones.temas import editar_temas, leer_punto, numerados, restaurar
 from inspecciones import exportacion, versiones_iv
 from xml.sax.saxutils import escape
@@ -68,8 +68,18 @@ if not st.session_state.get("autenticado", False) or st.session_state.get("usuar
     st.stop()
 
 
+def limpiar_fotos_apoyo():
+    e = st.session_state
+    for k in list(e):
+        if fa.KEY.fullmatch(k) or k.startswith("apoyo_") and k != "apoyo_contexto":
+            del e[k]
+    e[fa.BANCO] = {}
+    e["apoyo_contexto"] = e.get("apoyo_contexto", 0) + 1
+
+
 def limpiar_editor():
     importar_documento.cerrar()
+    limpiar_fotos_apoyo()
     firmas_iv.cargar()
     de.cargar()
     for k in ("archivo_zip", "archivo_destino", "archivo_enlace", "filtro_tag_visual"):
@@ -473,9 +483,17 @@ def guardar_resguardo_informe(datos_encabezado, secciones_dinamicas, drive_link,
 
         if fila_idx and st.session_state.get("usuario_actual") != "jnavarrete":
             return False, "Solo jnavarrete puede modificar un informe guardado. Para crear otro, utiliza un número de informe nuevo."
-        if ids_manuales or ids_esquemas:
+        apoyo = fa.ids_en(secciones_dinamicas)
+        if apoyo:
+            secciones_serializables["_media"]["fotos_apoyo"] = sorted(apoyo)
+            secciones_json = empaquetar(secciones_serializables)
+            fila_nueva[9] = secciones_json
+        if ids_manuales or ids_esquemas or apoyo:
             try:
-                fv.guardar_fotos(conectar_google_sheets(), fotos + esquemas, ids_manuales | ids_esquemas)
+                banco = st.session_state.get(fa.BANCO, {})
+                apoyo_archivos = [(banco[sha], "") for sha in apoyo]
+                fv.guardar_fotos(conectar_google_sheets(), fotos + esquemas + apoyo_archivos,
+                                  ids_manuales | ids_esquemas | apoyo)
             except Exception:
                 return False, "No se pudo verificar el respaldo de las fotos y esquemas. El historial no se actualizó. Descarga el ZIP y revisa los permisos y la capacidad de Google Sheets."
             # El respaldo de fotos puede tardar. No sobrescribir una fila desplazada.
@@ -533,17 +551,24 @@ def cargar_datos_informe(num_informe_sel, indice, progreso):
 
         manuales = {m["sha256"] for m in media.get("fotos", []) if m.get("manual")}
         ids_esquemas = {m["sha256"] for m in media.get("esquemas", []) if m.get("manual")}
-        if manuales or ids_esquemas:
+        apoyo = fa.ids_en(secciones_dict)
+        banco = {}
+        if manuales or ids_esquemas or apoyo:
             progreso.info("Recuperando fotografías y esquemas del respaldo…")
-            for imagen in fv.leer_fotos(conectar_google_sheets(), sorted(manuales | ids_esquemas)):
+            for imagen in fv.leer_fotos(conectar_google_sheets(), sorted(manuales | ids_esquemas | apoyo)):
                 clave = fv.huella(imagen[0])
+                if clave in apoyo:
+                    banco[clave] = imagen[0]
                 if clave in manuales:
                     imgs_recuperadas.append(imagen)
                 if clave in ids_esquemas:
                     esquemas_recuperados.append(imagen)
         imgs_recuperadas = restaurar_imagenes(imgs_recuperadas, media.get("fotos"))
         esquemas_recuperados = restaurar_imagenes(esquemas_recuperados, media.get("esquemas"))
+        if set(banco) != apoyo:
+            raise ValueError("Faltan fotos de apoyo en el respaldo del informe.")
         return {
+            fa.BANCO: banco,
             "envio": media.get("envio", {}),
             "num_informe": f[0],
             "ot": f[1] if len(f) > 1 else "",
@@ -677,10 +702,12 @@ def generar_pdf_plantilla_inspeccion(datos_encabezado, secciones_dinamicas, imag
             for num_sub, sub in numerados(sec_num, subpuntos):
                 titulo_sub = f"{num_sub} {sub['titulo']}" if sub['titulo'] else num_sub
                 story.append(Paragraph(escape(titulo_sub), subsec_heading_style))
-                if sub["contenido"] or not (sub.get("temas") or sub.get("tabla")):
+                if sub["contenido"] or not (sub.get("temas") or sub.get("tabla") or sub.get("fotos_apoyo")):
                     story.append(Paragraph(referencias_fotos.pdf(sub['contenido'] or "-").replace("\n", "<br/>"), text_style))
                 if sub.get("tabla"):
                     tablas_excel.pdf(story, sub["tabla"], doc.width - 12)
+                for b, pie in fa.items(sub, datos_encabezado.get(fa.BANCO, {})):
+                    story.append(fa.pdf(b, pie, text_style))
 
     extra_firmas = firmas_iv.extra(datos_encabezado.get("responsables", {}), firmas)
     # 5. REGISTROS FOTOGRÁFICOS
@@ -939,22 +966,20 @@ def generar_word_plantilla_inspeccion(datos_encabezado, secciones_dinamicas, ima
                 r_subsec.font.size = Pt(11)
                 r_subsec.font.color.rgb = RGBColor(0x61, 0x9B, 0x40)
 
-                if not sub["contenido"] and sub.get("tabla"):
-                    tablas_excel.word(doc, sub["tabla"])
-                    continue
-                if sub.get("temas") and not sub["contenido"]:
-                    continue
-                p_cont = doc.add_paragraph()
-                p_cont.paragraph_format.space_before = Pt(1)
-                p_cont.paragraph_format.space_after = Pt(3)
-                for parte, negrita in referencias_fotos.fragmentos(sub['contenido'] or "-"):
-                    r_cont = p_cont.add_run(parte)
-                    r_cont.bold = negrita
-                    r_cont.font.name = "Calibri"
-                    r_cont.font.size = Pt(11)
-                    r_cont.font.color.rgb = RGBColor(0x1F, 0x29, 0x37)
+                if sub["contenido"] or not (sub.get("temas") or sub.get("tabla") or sub.get("fotos_apoyo")):
+                    p_cont = doc.add_paragraph()
+                    p_cont.paragraph_format.space_before = Pt(1)
+                    p_cont.paragraph_format.space_after = Pt(3)
+                    for parte, negrita in referencias_fotos.fragmentos(sub['contenido'] or "-"):
+                        r_cont = p_cont.add_run(parte)
+                        r_cont.bold = negrita
+                        r_cont.font.name = "Calibri"
+                        r_cont.font.size = Pt(11)
+                        r_cont.font.color.rgb = RGBColor(0x1F, 0x29, 0x37)
                 if sub.get("tabla"):
                     tablas_excel.word(doc, sub["tabla"])
+                for b, pie in fa.items(sub, datos_encabezado.get(fa.BANCO, {})):
+                    fa.word(doc, b, pie)
 
     # 5. REGISTROS FOTOGRÁFICOS (3 FILAS X 2 COLUMNAS = 6 FOTOS POR PÁGINA)
     doc.add_page_break()
@@ -1155,6 +1180,8 @@ if btn_cargar:
         datos_cargados = cargar_datos_informe(informe_sel, historial_visual, progreso)
         progreso.empty()
         if datos_cargados:
+            limpiar_fotos_apoyo()
+            st.session_state[fa.BANCO] = datos_cargados[fa.BANCO]
             importar_documento.cerrar()
             limpiar_leyendas()
             fv.reiniciar_carga()
@@ -1262,6 +1289,10 @@ for num_sec, tit_sec in secciones_base.items():
         with col_b2:
             if st.session_state[key_count] > 0:
                 if st.button(f"➖ Quitar último", key=f"btn_rem_{num_sec}"):
+                    base = f"{num_sec}_{st.session_state[key_count]}"
+                    for k in list(st.session_state):
+                        if k == fa.PREF+base or k.startswith(fa.PREF+base+"_"):
+                            del st.session_state[k]
                     st.session_state[key_count] -= 1
                     st.rerun()
 
@@ -1279,6 +1310,7 @@ for num_sec, tit_sec in secciones_base.items():
             with c_c:
                 st.text_area(f"Contenido ({sub_num_str}):", placeholder="Detalle...", height=70, key=f"cont_{num_sec}_{i}")
 
+            fa.editor(st, f"{num_sec}_{i}")
             tablas_excel.editor(f"{num_sec}_{i}")
             editar_temas(num_sec, i)
             subpuntos_list.append(leer_punto(st.session_state, num_sec, i))
@@ -1434,7 +1466,8 @@ if st.button("Preparar PDF y Word", type="primary", disabled=not carpeta_coheren
             with st.spinner("Preparando documentos..."):
                 documentos = exportacion.preparar(
                     modo_exportacion, sigla_archivo,
-                    (datos_encabezado, secciones_dinamicas, imagenes_procesadas, esquemas_procesados, inspector_firma, firmas_adjuntas),
+                    (dict(datos_encabezado, **{fa.BANCO: st.session_state.get(fa.BANCO, {})}),
+                     secciones_dinamicas, imagenes_procesadas, esquemas_procesados, inspector_firma, firmas_adjuntas),
                     generar_pdf_plantilla_inspeccion, generar_word_plantilla_inspeccion)
             st.session_state["exportacion_visual"] = {"huella": huella, **documentos}
         except Exception as exc:

@@ -1,4 +1,5 @@
 """Temas opcionales dentro de un subpunto del informe visual."""
+from . import fotos_apoyo as fa
 
 
 def numerados(seccion, puntos, inicio=1):
@@ -17,14 +18,18 @@ def restaurar(estado, n, i, punto):
         sufijo = f"{base}_{j}" if j else base
         estado[f"tit_{sufijo}"] = item.get("titulo", "")
         estado[f"cont_{sufijo}"] = item.get("contenido", "")
+        estado[fa.PREF+sufijo] = item.get("fotos_apoyo", [])
 
 
 def leer_punto(estado, n, i):
     base = f"{n}_{i}"
 
     def leer(sufijo):
-        return dict(titulo=estado.get(f"tit_{sufijo}", ""),
-                    contenido=estado.get(f"cont_{sufijo}", ""))
+        punto = dict(titulo=estado.get(f"tit_{sufijo}", ""),
+                     contenido=estado.get(f"cont_{sufijo}", ""))
+        if estado.get(fa.PREF+sufijo):
+            punto["fotos_apoyo"] = estado[fa.PREF+sufijo]
+        return punto
 
     punto = leer(base)
     if estado.get(f"tabla_{base}"):
@@ -50,6 +55,7 @@ def editar_temas(n, i):
         estado.pop("exportacion_visual", None)
 
     def quitar():
+        estado.pop(fa.PREF+f"{base}_{estado[clave]}", None)
         estado[clave] -= 1
         estado.pop("exportacion_visual", None)
 
@@ -58,6 +64,7 @@ def editar_temas(n, i):
         _, izq, der = st.columns([0.08, 1, 4])
         izq.text_input(f"Tema ({numero})", key=f"tit_{base}_{j}", placeholder="Ej. Soportes")
         der.text_area(f"Detalle ({numero})", key=f"cont_{base}_{j}", height=90)
+        fa.editor(st, f"{base}_{j}")
     with st.container(horizontal=True):
         st.button(f"＋ Agregar tema {n}.{i}.{cantidad+1}", key=f"tema_add_{base}", on_click=agregar)
         if cantidad:
