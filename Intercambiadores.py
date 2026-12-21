@@ -1573,9 +1573,8 @@ def hoja_firmas_informe(documento, planta):
             ("TOPPADDING",(0,0),(-1,-1),3), ("BOTTOMPADDING",(0,0),(-1,-1),3)]))
     firmas = Table([[p("INSPECTOR VISUAL",rol),p("INGENIERO DE OPERACIONES",rol),p("SOLICITANTE",rol)],
         [p(documento.get("inspector")),p(documento.get("ingeniero")),p(documento.get("solicitante"))],
-        [p("Firma:"),p("Firma:"),p("Firma:")],
-        [p("Fecha: __________________"),p("Fecha: __________________"),p("Fecha: __________________")]],
-        colWidths=[60*mm]*3, minRowHeights=[9*mm,9*mm,14*mm,7*mm])
+        [p("Firma:"),p("Firma:"),p("Firma:")]],
+        colWidths=[60*mm]*3, minRowHeights=[9*mm,9*mm,14*mm])
     firmas.setStyle(TableStyle([("BACKGROUND",(0,0),(-1,0),colors.HexColor("#4D9824")),
         ("GRID",(0,0),(-1,-1),.5,colors.HexColor("#CAD8BF")), ("VALIGN",(0,0),(-1,-1),"TOP"),
         ("TOPPADDING",(0,0),(-1,-1),4), ("BOTTOMPADDING",(0,0),(-1,-1),4)]))
@@ -1583,7 +1582,7 @@ def hoja_firmas_informe(documento, planta):
 
 
 def dibujar_imagenes_firmas(canvas, documento, tabla, x, y):
-    centro_fila = y + tabla._rowHeights[-1] + tabla._rowHeights[-2]/2
+    centro_fila = y + tabla._rowHeights[-1]/2
     ambas = documento.get("firma_imagen") and documento.get("firma_ingeniero_imagen")
     for columna, prefijo, ancho_default in [(0, "firma", 60), (1, "firma_ingeniero", 45)]:
         datos = documento.get(prefijo+"_imagen")
@@ -1637,8 +1636,9 @@ def preliminares_planta(equipos, planta, inicios, documento=None):
             if (documento or {}).get("firmas"):
                 firmas = bloque_documento[-1]
                 firmas.wrap(180*mm,100*mm)
-                firmas.drawOn(canvas,15*mm,42*mm)
-                dibujar_imagenes_firmas(canvas, documento, firmas, 15*mm, 42*mm)
+                base_firmas = 49*mm
+                firmas.drawOn(canvas, 15*mm, base_firmas)
+                dibujar_imagenes_firmas(canvas, documento, firmas, 15*mm, base_firmas)
 
             canvas.setFillColor(verde)
             canvas.rect(110*mm, 19*mm, 85*mm, 15*mm, fill=1, stroke=0)
