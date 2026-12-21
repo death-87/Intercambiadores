@@ -1567,9 +1567,8 @@ def hoja_firmas_informe(documento, planta):
             ("TOPPADDING",(0,0),(-1,-1),3), ("BOTTOMPADDING",(0,0),(-1,-1),3)]))
     firmas = Table([[p("INSPECTOR VISUAL",rol),p("INGENIERO DE OPERACIONES",rol),p("SOLICITANTE",rol)],
         [p(documento.get("inspector")),p(documento.get("ingeniero")),p(documento.get("solicitante"))],
-        [p("Firma:"),p("Firma:"),p("Firma:")],
-        [p("Fecha: __________________"),p("Fecha: __________________"),p("Fecha: __________________")]],
-        colWidths=[60*mm]*3, minRowHeights=[9*mm,9*mm,14*mm,7*mm])
+        [p("Firma:"),p("Firma:"),p("Firma:")]],
+        colWidths=[60*mm]*3, minRowHeights=[9*mm,9*mm,14*mm])
     firmas.setStyle(TableStyle([("BACKGROUND",(0,0),(-1,0),colors.HexColor("#4D9824")),
         ("GRID",(0,0),(-1,-1),.5,colors.HexColor("#CAD8BF")), ("VALIGN",(0,0),(-1,-1),"TOP"),
         ("TOPPADDING",(0,0),(-1,-1),4), ("BOTTOMPADDING",(0,0),(-1,-1),4)]))
@@ -1618,7 +1617,7 @@ def preliminares_planta(equipos, planta, inicios, documento=None):
                     ancho_px, alto_px = imagen_firma.getSize()
                     factor = min(float(documento.get("firma_ancho",60))*mm/ancho_px, 26*mm/alto_px)
                     ancho_firma, alto_firma = ancho_px*factor, alto_px*factor
-                    centro_y = 42*mm + firmas._rowHeights[-1] + firmas._rowHeights[-2]/2
+                    centro_y = 42*mm + firmas._rowHeights[-1]/2
                     centro_y += float(documento.get("firma_y",0))*mm
                     canvas.drawImage(imagen_firma,45*mm-ancho_firma/2,centro_y-alto_firma/2,
                                      width=ancho_firma,height=alto_firma,mask="auto")
