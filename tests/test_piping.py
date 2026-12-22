@@ -15,6 +15,16 @@ class PipingTests(unittest.TestCase):
     def setUp(self):
         self.design=json.loads((ROOT/'visor_piping'/'ejemplo.json').read_text())
 
+    def test_lineas_independientes_y_conexion_a_forma(self):
+        salida = subprocess.check_output(['node', str(ROOT / 'tests' / 'piping_multiple_starts.mjs')], text=True)
+        resultado = json.loads(salida)
+        diseno = validar_piping(resultado['design'])
+        self.assertEqual(materiales_piping(diseno), resultado['materials'])
+        sin_forma = copy.deepcopy(diseno)
+        sin_forma['externalObjects'] = []
+        with self.assertRaisesRegex(ValueError, 'existente'):
+            validar_piping(sin_forma)
+
     def test_inclinacion_curva_y_soldaduras(self):
         subprocess.run(['node',str(ROOT/'tests'/'pipe_shape.mjs')],check=True,capture_output=True,text=True)
         self.design['components']=self.design['components'][:1]

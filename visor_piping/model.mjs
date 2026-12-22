@@ -1,3 +1,4 @@
+import {DIRECTIONS,isFreeOrigin,linePorts,validateLineStarts} from './line_starts.mjs';
 import {validateExternalObjects} from './external.mjs';
 import {ponchoDimensions} from './poncho.mjs';
 import {pipeHeading,pipeFrame} from './pipe_path.mjs';
@@ -32,7 +33,7 @@ export function validateDesign(d,catalog){
  if(!d||d.version!==1||!Array.isArray(d.components)||d.components.length>200)throw Error('El archivo no es un diseño de piping válido (máximo 200 componentes).');
  // Los primeros diseños llamaban latrolet a la derivación de codo.
  for(const c of d.components)if(c?.kind==='latrolet'&&typeof c.parentPort==='string'&&d.components.some(host=>host?.id===c.parentPort?.split(':')[0]&&host.kind==='elbow'))c.kind='elbolet';
- const axes=['+X','-X','+Y','-Y','+Z','-Z'];if(!axes.includes(d.direction))throw Error('Dirección inicial inválida.');
+ if(!Object.hasOwn(DIRECTIONS,d.direction))throw Error('Dirección inicial inválida.');
  if(typeof d.id!=='string'||d.id.length>80||typeof d.title!=='string'||d.title.length>120)throw Error('Identificación de proyecto inválida.');
  if (Object.hasOwn(d, 'referenceProjectKey') && (!d.reference ||
      typeof d.referenceProjectKey !== 'string' || !/^designs\/[^/]+\/[a-f0-9]{64}\.json$/.test(d.referenceProjectKey))) {
@@ -42,8 +43,8 @@ export function validateDesign(d,catalog){
   if (!d.reference || Object.hasOwn(d.reference, 'reference')) throw Error('Referencia de piping inválida.');
   validateDesign(d.reference, catalog);
  }
- validateExternalObjects(d.externalObjects);
- validateEquipmentList(d,catalog);const ids=new Set(),ports=new Set(['origin',...equipmentPorts(d,catalog).map(p=>p.id)]),used=new Set();
+ validateExternalObjects(d.externalObjects);validateLineStarts(d);
+ validateEquipmentList(d,catalog);const ids=new Set(),ports=new Set(['origin',...equipmentPorts(d,catalog).map(p=>p.id),...linePorts(d).map(p=>p.id)]),used=new Set();
  for(const c of d.components){
   if(!c||typeof c.id!=='string'||!/^[a-zA-Z0-9_-]{1,64}$/.test(c.id)||ids.has(c.id)||!TYPES[c.kind])throw Error('Componente inválido o repetido.');
   if(!ports.has(c.parentPort)||(used.has(c.parentPort)&&!c.parentPort.endsWith(':tap'))||c.parentPort.endsWith(':tap')!==isOlet(c))throw Error('Hay una conexión inexistente u ocupada.');
@@ -56,7 +57,7 @@ export function validateDesign(d,catalog){
   for(const key of ['segmentBase','segmentGroup'])if(c[key]!==undefined&&(typeof c[key]!=='string'||c[key].length>64))throw Error('Identificación de segmento inválida.');
   if(c.hideInletWeld!==undefined&&typeof c.hideInletWeld!=='boolean')throw Error('Visibilidad de soldadura inválida.');
   if(c.weldTag!==undefined&&(typeof c.weldTag!=='string'||c.weldTag.length>40))throw Error('Identificación de soldadura inválida.');
-  if(c.kind==='pipe'&&c.parentPort==='origin')ports.add(c.id+':in');
+  if(c.kind==='pipe'&&isFreeOrigin(c.parentPort))ports.add(c.id+':in');
   if(c.kind==='gauge'&&c.gaugeDiameterMM!==undefined&&(!Number.isFinite(c.gaugeDiameterMM)||c.gaugeDiameterMM<10||c.gaugeDiameterMM>100000))throw Error('Diámetro exterior del manómetro inválido.');
   if(![45,90].includes(c.bendAngle)||!['concentric','eccentric'].includes(c.reduction)||!Object.hasOwn(VALVES,c.valveType))throw Error('Configuración de accesorio inválida.');
   if(c.catalogElbolet!==undefined&&(typeof c.catalogElbolet!=='boolean'||c.catalogElbolet&&c.kind!=='elbolet'))throw Error('Variante de Elbolet inválida.');
@@ -76,15 +77,15 @@ export function validateDesign(d,catalog){
   }
   if(c.outletEnd==='threaded'&&!['pipe','elbow'].includes(c.kind)||c.branchEnd==='threaded')throw Error('La terminación NPT está disponible para niples, codos y válvulas.');
   if(c.outletEnd==='vent45'&&c.kind!=='pipe'||c.branchEnd==='vent45')throw Error('El corte de venteo solo se admite en la salida de un niple.');
-  if(c.kind==='tee'){if(!['a','b','branch'].includes(c.teeEntry??'a'))throw Error('Boca de entrada de tee inválida.');if(c.teeRunNps!==undefined)item(catalog,c.teeRunNps);if(c.parentPort==='origin')ports.add(c.id+':in');}
+  if(c.kind==='tee'){if(!['a','b','branch'].includes(c.teeEntry??'a'))throw Error('Boca de entrada de tee inválida.');if(c.teeRunNps!==undefined)item(catalog,c.teeRunNps);if(isFreeOrigin(c.parentPort))ports.add(c.id+':in');}
   ids.add(c.id);used.add(c.parentPort);if(!['cap','gauge'].includes(c.kind)&&c.outletEnd!=='vent45')ports.add(c.id+':out');if(c.kind==='tee')ports.add(c.id+':branch');
  }
  validateDetails(d);return d;
 }
 export function compute(d,catalog){
  validateDesign(d,catalog);
- const directions={'+X':[1,0,0],'-X':[-1,0,0],'+Y':[0,1,0],'-Y':[0,-1,0],'+Z':[0,0,1],'-Z':[0,0,-1]};
- const ports=new Map([['origin',{id:'origin',position:[0,0,0],axis:directions[d.direction],nps:null,endType:'plain',rating:null,label:'Inicio de la línea'}],...equipmentPorts(d,catalog).map(p=>[p.id,p])]),used=new Set(),nodes=[];
+ const directions=DIRECTIONS;
+ const ports=new Map([['origin',{id:'origin',position:[0,0,0],axis:directions[d.direction],nps:null,endType:'plain',rating:null,label:'Inicio de la línea principal'}],...linePorts(d).map(p=>[p.id,p]),...equipmentPorts(d,catalog).map(p=>[p.id,p])]),used=new Set(),nodes=[];
  for(const c of d.components){
   let origin=ports.get(c.parentPort);if(origin?.hostKind==='pipe'){const frame=pipeFrame(origin.pipeNode,c.tapOffsetMM||0);origin={...origin,position:frame.point,axis:frame.axis,radialAxis:frame.normal};}const {inletType,femaleThreaded}=connection(c,origin);const inletNps=origin.nps??c.nps,nps=c.kind==='tee'&&c.teeEntry==='branch'?(c.teeRunNps??inletNps):inletNps,pipe=item(catalog,nps),rating=origin.endType==='flanged'?origin.rating:c.rating,flange=c.kind!=='flangeSW'&&origin.endType==='flanged'&&origin.flangeSpec?origin.flangeSpec:item(catalog,inletNps).flanges[rating];
   if(isOlet(c)){
@@ -112,12 +113,12 @@ export function compute(d,catalog){
   const lateral=[-Math.sin(azimuth),Math.cos(azimuth),0];
   const curveAngle=curveRoll*Math.PI/180;
   const curveNormal=add(mul(lateral,Math.cos(curveAngle)),mul(cross(axis,lateral),Math.sin(curveAngle)));let start=[...origin.position],adapter=null,reverse=false;
-  if(c.kind==='pipe'&&c.parentPort==='origin')start=add(start,[c.pipeXMM||0,c.pipeYMM||0,c.pipeZMM||0]);
+  if(c.kind==='pipe'&&isFreeOrigin(c.parentPort))start=add(start,[c.pipeXMM||0,c.pipeYMM||0,c.pipeZMM||0]);
   // Bridas contraparte automáticas al conectar un extremo enflanchado.
   if(femaleThreaded||inletType==='threaded'){/* Unión NPT, sin bridas ni contraparte automática. */}
   else if(['flange','flangeSW'].includes(c.kind)&&origin.endType==='flanged'){start=add(start,mul(axis,3));reverse=true;}
   else if(c.kind==='valve'&&inletType==='flanged'||c.kind==='cap'){
-   if(origin.id!=='origin'&&origin.endType==='plain'){adapter={start:[...start],axis:[...axis],reverse:false,flange,nps:inletNps,rating};start=add(start,mul(axis,flange.lengthMM+3));}
+   if(!isFreeOrigin(origin.id)&&origin.endType==='plain'){adapter={start:[...start],axis:[...axis],reverse:false,flange,nps:inletNps,rating};start=add(start,mul(axis,flange.lengthMM+3));}
    else if(origin.endType==='flanged')start=add(start,mul(axis,3));
   }else if(origin.endType==='flanged'){
    const seat=add(start,mul(axis,3));adapter={start:add(seat,mul(axis,flange.lengthMM)),axis:mul(axis,-1),reverse:true,flange,nps:inletNps,rating};start=add(seat,mul(axis,flange.lengthMM));
@@ -171,7 +172,7 @@ export function compute(d,catalog){
   if(branch&&c.branchEnd==='flanged'){branch.flangeSpec=item(catalog,branch.nps).flanges[rating];branch.bodyPosition=[...branch.position];branch.position=add(branch.position,mul(branch.axis,branch.flangeSpec.lengthMM));branch.endType='flanged';}
   const node={...c,curveNormal,nps,rating,start,end,axis,endAxis,inletType,normal:n,center,length,flange,odMM:pipe.odMM,endNps,endType,endRating,outletFlange,outletEndFlange,teeA,teeB,teeLegEnd,teeEntry,branchNps:effectiveBranchNps,branch,adapter,reverse,origin};nodes.push(node);used.add(c.parentPort);
   if(!['cap','gauge'].includes(c.kind)&&c.outletEnd!=='vent45')ports.set(c.id+':out',{id:c.id+':out',position:outletEndFlange?add(end,mul(endAxis,outletEndFlange.lengthMM)):end,axis:endAxis,nps:endNps,endType,threadGender:endType==='threaded'?(c.kind==='pipe'?'male':'female'):undefined,rating:endRating,flangeSpec:outletEndFlange||(c.kind==='flangeSW'&&!reverse?flange:undefined)||(c.kind==='valve'?(outletFlange||flange):undefined),label:c.tag+(c.kind==='tee'?(teeEntry==='a'?' · lado B':' · lado A'):' · salida principal')});
-  if(['tee','pipe'].includes(c.kind)&&origin.id==='origin')ports.set(c.id+':in',{id:c.id+':in',position:start,axis:mul(axis,-1),nps:inletNps,endType:c.kind==='pipe'?inletType:'plain',threadGender:c.kind==='pipe'&&inletType==='threaded'?'male':undefined,rating,label:c.tag+(c.kind==='pipe'?' · inicio':teeEntry==='branch'?' · derivación':teeEntry==='b'?' · lado B':' · lado A')});
+  if(['tee','pipe'].includes(c.kind)&&isFreeOrigin(origin.id))ports.set(c.id+':in',{id:c.id+':in',position:start,axis:mul(axis,-1),nps:inletNps,endType:c.kind==='pipe'?inletType:'plain',threadGender:c.kind==='pipe'&&inletType==='threaded'?'male':undefined,rating,label:c.tag+(c.kind==='pipe'?' · inicio':teeEntry==='branch'?' · derivación':teeEntry==='b'?' · lado B':' · lado A')});
   if(c.kind==='elbow'){const a=c.bendAngle*Math.PI/360,tangent=norm(add(mul(axis,Math.cos(a)),mul(n,Math.sin(a))));ports.set(c.id+':tap',{id:c.id+':tap',position:center,axis:tangent,inletAxis:[...axis],outletAxis:[...endAxis],radialAxis:sub(mul(axis,Math.sin(a)),mul(n,Math.cos(a))),nps,endType:'run',rating,runLengthMM:0,hostKind:'elbow',elbowSurface:{start:[...start],axis:[...axis],normal:[...n],radiusMM:elbowRadius(c,nps,pipe.odMM),angleRad:c.bendAngle*Math.PI/180,odMM:pipe.odMM},label:c.tag+' · centro del codo'});}
   if(c.kind==='pipe')ports.set(c.id+':tap',{hostKind:'pipe',pipeNode:node,id:c.id+':tap',position:start,axis,nps,endType:'run',rating,runLengthMM:c.lengthMM,label:c.tag+' · línea principal'});
   if(branch)ports.set(branch.id,branch);

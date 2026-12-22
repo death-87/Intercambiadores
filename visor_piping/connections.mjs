@@ -1,3 +1,4 @@
+import {isFreeOrigin} from './line_starts.mjs';
 // Terminaciones NPT de niples y válvulas; diseños anteriores conservan sus uniones.
 export const nippleEnds = {
  sw: ['welded','welded'],
@@ -19,7 +20,7 @@ export function connection(c,origin){
  const valveInlet = c.kind === 'valve' ? valveEnds[c.valveConnection || 'flanged'][0] : null;
  const femaleThreaded=['couplingNPT','halfCouplingNPT'].includes(c.kind)||c.kind==='gauge'||valveInlet==='threaded'||c.kind==='elbow'&&c.outletEnd==='threaded';
  const inletType=c.kind==='pipe'?(c.inletEnd==='threaded'||c.inletEnd!=='welded'&&origin.endType==='threaded'?'threaded':'plain'):femaleThreaded?'threaded':valveInlet||'plain';
- if(origin.id!=='origin'){
+ if(!isFreeOrigin(origin.id)){
   if (origin.endType === 'socket' && (c.kind !== 'pipe' || inletType !== 'plain')) throw Error('La salida SW requiere un tramo recto o niple con extremo liso.');
   if (inletType === 'socket' && origin.endType !== 'plain' && origin.endType !== 'threaded') throw Error('La entrada SW requiere un extremo liso.');
   if(origin.endType==='threaded'&&inletType!=='threaded')throw Error('El extremo NPT requiere un accesorio con conexión roscada NPT compatible.');

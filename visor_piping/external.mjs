@@ -1,6 +1,6 @@
 import {pipeFrame} from './pipe_path.mjs';
 
-export const EXTERNAL_TYPES={support:'Soporte de concreto',tank:'Estanque de almacenamiento'};
+export const EXTERNAL_TYPES={support:'Soporte de concreto',tank:'Estanque de almacenamiento',box:'Forma rectangular'};
 
 export function supportTagSeries(tag) {
  const match = tag.trim().match(/^(.*?)[\s_-]*(\d+)$/u);

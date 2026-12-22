@@ -1,5 +1,5 @@
 <!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Jndigital · Piping</title>
-<link rel="stylesheet" href="workspace.css?v=5"><script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script></head><body>
+<link rel="stylesheet" href="workspace.css?v=6"><script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script></head><body>
 <header class="toolbar">
  <div class="project-heading"><span class="product-name">JNDigital · Piping</span><strong id="project"></strong><span id="count" class="project-count"></span></div>
  <div class="project-actions">
@@ -22,6 +22,7 @@
  <aside class="explorer" aria-label="Explorador del ensamblaje">
   <details id="assembly-panel" class="workspace-panel" open>
   <summary>Ensamblaje</summary>
+  <button id="line-starts" type="button">Líneas y puntos de conexión</button>
   <label for="explorer-kind">Mostrar</label>
   <select id="explorer-kind"><option value="components">Componentes</option><option value="supports">Soportes</option><option value="welds">Cordones</option><option value="equipment">Equipos</option><option value="details">Reparaciones y marcas</option><option value="external">Otros elementos</option></select>
   <label for="explorer-search">Buscar por TAG</label><input type="search" id="explorer-search" placeholder="Ej. SP-18" autocomplete="off">
@@ -100,7 +101,7 @@
 <div id="dim-info"></div><a id="catalog-source" class="note" target="_blank" rel="noopener noreferrer" hidden>Ver catálogo del fabricante</a><div class="buttons"><button class="primary" id="add">+ Agregar al extremo</button><button id="apply" hidden disabled>Aplicar cambios al seleccionado</button></div>
 </details>
 <details class="control-section" id="section-components">
-<summary class="section">Conexión del seleccionado</summary><select id="component-list" aria-label="Componente seleccionado" hidden></select><button id="attach" style="width:100%;margin-top:7px">Acoplar seleccionado al extremo elegido</button><button id="clear" style="width:100%;margin-top:7px">Quitar selección</button>
+<summary class="section">Conexión del seleccionado</summary><select id="component-list" aria-label="Componente seleccionado" hidden></select><label for="attach-port">Acoplar la entrada a</label><select id="attach-port"></select><button id="attach" type="button">Acoplar componente y continuación</button><button id="clear" style="width:100%;margin-top:7px">Quitar selección</button>
 </details>
    </div>
    <div data-pane="point" hidden>
@@ -120,7 +121,7 @@
    <div data-pane="details" hidden>
 <details class="control-section" id="section-line">
 <summary class="section">CONFIGURACIÓN DE LA LÍNEA</summary>
-<label for="title">Nombre de la línea / proyecto</label><input id="title" maxlength="120" value="Nueva línea de piping"><label for="direction">Dirección de inicio</label><select id="direction"><option>+X</option><option>-X</option><option>+Y</option><option>-Y</option><option>+Z</option><option>-Z</option></select>
+<label for="title">Nombre de la línea / proyecto</label><input id="title" maxlength="120" value="Nueva línea de piping"><label for="direction">Dirección de inicio de la línea principal</label><select id="direction"><option>+X</option><option>-X</option><option>+Y</option><option>-Y</option><option>+Z</option><option>-Z</option></select>
 </details>
 <details class="control-section" id="section-equipment">
 <summary class="section">EQUIPOS DEL ENSAMBLAJE</summary><label for="equipment">Equipo</label><select id="equipment"></select><div class="row"><div><label for="equipment-x">X (mm)</label><input id="equipment-x" type="number" value="0"></div><div><label for="equipment-y">Y (mm)</label><input id="equipment-y" type="number" value="0"></div></div><div class="row"><div><label for="equipment-z">Z (mm)</label><input id="equipment-z" type="number" value="0"></div><div><label for="equipment-rotation">Giro Z (°)</label><input id="equipment-rotation" type="number" value="0"></div></div><div class="buttons"><button class="primary" id="equipment-edit">Editar forma y componentes</button><button id="equipment-apply" hidden>Mover / girar equipo y sus líneas</button><button id="equipment-remove">Eliminar equipo sin conexiones</button></div><div class="note">Crea o edita equipos en «Herramientas de equipo», sobre este editor. Los puntos verdes de sus boquillas permiten conectar piping.</div>
@@ -142,7 +143,7 @@
  <button id="support-renumber-apply" type="button" disabled>Aplicar renumeración</button>
 </details>
 <label for="external-kind">Tipo de elemento</label>
-<select id="external-kind"><option value="support">Soporte de concreto</option><option value="tank">Estanque de almacenamiento</option></select>
+<select id="external-kind"><option value="support">Soporte de concreto</option><option value="tank">Estanque de almacenamiento</option><option value="box">Forma rectangular</option></select>
 <button id="external-add" type="button">Agregar elemento externo</button>
 <button id="apply-sp-width" type="button">Cambiar ancho de la serie SP a 800 mm</button>
 <label for="external-select">Elemento en el modelo</label>
@@ -187,5 +188,25 @@
  </aside>
 </div>
 <div class="status" id="status" role="status">Edita el diseño o abre un respaldo JSON.</div>
+<dialog id="line-start-dialog" aria-labelledby="line-start-heading">
+ <h3 id="line-start-heading">Líneas y puntos de conexión</h3>
+ <label for="line-start-list">Punto de inicio</label><select id="line-start-list"></select>
+ <label for="line-start-host">Referencia de las coordenadas</label><select id="line-start-host"></select>
+ <label for="line-start-name">Nombre</label><input id="line-start-name" maxlength="60" placeholder="Ej. Línea de retorno">
+ <div class="row">
+  <div><label for="line-start-x">X (mm)</label><input id="line-start-x" type="number" step="any" value="0"></div>
+  <div><label for="line-start-y">Y (mm)</label><input id="line-start-y" type="number" step="any" value="0"></div>
+  <div><label for="line-start-z">Z (mm)</label><input id="line-start-z" type="number" step="any" value="0"></div>
+ </div>
+ <label for="line-start-direction">Dirección de salida</label><select id="line-start-direction"><option>+X</option><option>-X</option><option>+Y</option><option>-Y</option><option>+Z</option><option>-Z</option></select>
+ <p class="note" id="line-start-help"></p>
+ <p class="note">Para usar una boquilla de un equipo, selecciónala en «Punto de conexión» o en «Acoplar la entrada a».</p>
+ <div class="buttons">
+  <button id="line-start-save" class="primary" type="button">Guardar punto</button>
+  <button id="line-start-delete" type="button">Eliminar punto libre</button>
+  <button id="line-start-close" type="button">Cerrar</button>
+ </div>
+ <p id="line-start-error" role="alert"></p>
+</dialog>
 <dialog id="project-dialog" style="border:1px solid #ccdbe5;border-radius:12px;max-width:540px;width:90%;padding:22px"><h3>Guardar diseño</h3><label for="project-name">Nombre del proyecto</label><input id="project-name" maxlength="120" placeholder="Equipo piping"><div class="buttons"><button class="primary" id="project-save-local" hidden>Guardar en este navegador</button><button id="project-save-cloud">Guardar como copia</button><button class="primary" id="project-overwrite" hidden>Sobrescribir archivo</button></div><p class="note" id="project-location">Abre un diseño de la nube desde Mis diseños para actualizarlo.</p><label for="project-list">Proyectos de este navegador</label><select id="project-list" size="5"></select><div class="buttons"><button id="project-load-local" hidden>Abrir seleccionado</button><button id="project-close">Cerrar</button></div><p id="project-status" role="status"></p></dialog>
-<script type="module" src="editor.mjs?v=22"></script></body></html>
+<script type="module" src="editor.mjs?v=23"></script></body></html>

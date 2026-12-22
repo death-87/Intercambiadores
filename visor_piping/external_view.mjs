@@ -29,6 +29,10 @@ export function drawExternalObject(parent,object,selected){
   roughness:object.kind==='support'?.92:.48,
   metalness:object.kind==='support'?0:.42,
  });
+ if(object.kind==='box'){
+  box(group,surface,[a,b,height],[0,0,height/2]);
+  return;
+ }
  if(object.kind==='support'){
   box(group,surface,[a,b,height],[0,0,height/2]);
   const steel=new THREE.MeshStandardMaterial({color:0x545a60,metalness:.65,roughness:.52});

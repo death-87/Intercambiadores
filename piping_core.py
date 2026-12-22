@@ -11,7 +11,42 @@ MEDIDAS = {row['nps']: row for row in CATALOGO['items']}
 TIPOS = {'pipe':'Tramo recto','poncho':'Poncho de refuerzo','weldolet':'Weldolet BW · MSS SP-97','sockolet':'Sockolet · SW','thredolet':'Thredolet · NPT','latrolet':'Latrolet · 45°','elbolet':'Elbolet', 'elbow':'Codo', 'tee':'Tee', 'reducer':'Reductor BW', 'valve':'Válvula', 'flange':'Brida WN','flangeSW':'Brida SW · ASME B16.5','couplingSW':'Copla completa SW · ASME B16.11','halfCouplingSW':'Media copla SW · ASME B16.11','couplingNPT':'Copla completa NPT · ASME B16.11','halfCouplingNPT':'Media copla NPT · ASME B16.11', 'cap':'Brida ciega','gauge':'Manómetro'}
 VALVULAS = {'gate':'compuerta','ball':'bola','globe':'globo','check':'retención','butterfly':'mariposa','psv':'PSV · seguridad','rv':'RV · alivio'}
 OLETS = {'weldolet','sockolet','thredolet','latrolet','elbolet','poncho'}
+DIRECCIONES = {"+X", "-X", "+Y", "-Y", "+Z", "-Z"}
 CLASES = {'150#','300#','600#'}
+
+
+def es_inicio_libre(puerto):
+    return puerto == 'origin' or re.fullmatch(r'line-[a-zA-Z0-9_-]{1,48}/start', puerto) is not None
+
+
+def puertos_de_inicio(diseno):
+    inicios = diseno.get('lineStarts', [])
+    if not isinstance(inicios, list) or len(inicios) > 40:
+        raise ValueError('Se admiten hasta 40 puntos de inicio adicionales.')
+    formas = {objeto['id'] for objeto in diseno.get('externalObjects', []) if objeto['kind'] in ('box', 'tank')}
+    ids, puertos = set(), {'origin': (None, 'plain', None)}
+    for inicio in inicios:
+        if not isinstance(inicio, dict):
+            raise ValueError('Punto de inicio inválido.')
+        identificador = inicio.get('id')
+        nombre = inicio.get('name')
+        posicion = inicio.get('position')
+        direccion = inicio.get('direction')
+        if (
+            not isinstance(identificador, str) or not re.fullmatch(r'[a-zA-Z0-9_-]{1,48}', identificador)
+            or identificador in ids or not isinstance(nombre, str) or not nombre.strip() or len(nombre) > 60
+            or not isinstance(direccion, str) or direccion not in DIRECCIONES
+            or not isinstance(posicion, list) or len(posicion) != 3
+            or any(type(valor) not in (int, float) or not -1e7 <= valor <= 1e7 for valor in posicion)
+        ):
+            raise ValueError('Revisa el nombre, dirección y coordenadas del inicio.')
+        ids.add(identificador)
+        host = inicio.get('hostId')
+        if 'hostId' in inicio and (not isinstance(host, str) or host not in formas):
+            raise ValueError('El punto requiere una forma o estanque existente.')
+        puerto = f'{"shape" if host else "line"}-{identificador}/start'
+        puertos[puerto] = (None, 'plain', None)
+    return puertos
 
 
 def validar_equipos(diseno):
@@ -67,7 +102,7 @@ def conexion_piping(c,extremo,parent_kind=None):
     roscada=(c['kind'] in ('couplingNPT','halfCouplingNPT','gauge') or entrada_valvula == 'threaded' or
              c['kind']=='elbow' and c.get('outletEnd')=='threaded')
     entrada='threaded' if (c['kind']=='pipe' and (c.get('inletEnd')=='threaded' or c.get('inletEnd')!='welded' and extremo=='threaded')) or roscada else entrada_valvula or 'plain'
-    if c['parentPort']!='origin':
+    if not es_inicio_libre(c['parentPort']):
         if extremo == 'socket' and (c['kind'] != 'pipe' or entrada != 'plain'):
             raise ValueError('La salida SW requiere un tramo recto o niple con extremo liso.')
         if entrada == 'socket' and extremo not in ('plain', 'threaded'):
@@ -91,7 +126,7 @@ def validar_elementos_externos(objetos):
             not isinstance(identificador, str)
             or not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", identificador)
             or identificador in ids
-            or objeto.get("kind") not in ("support", "tank")
+            or objeto.get("kind") not in ("support", "tank", "box")
             or not isinstance(tag, str)
             or not tag.strip()
             or len(tag) > 60
@@ -123,7 +158,7 @@ def validar_piping(diseno):
     for campo, maximo in (('id',80),('title',120)):
         if not isinstance(diseno.get(campo),str) or len(diseno[campo]) > maximo:
             raise ValueError('Identificación del diseño inválida.')
-    if diseno.get('direction') not in {'+X','-X','+Y','-Y','+Z','-Z'}:
+    if diseno.get('direction') not in DIRECCIONES:
         raise ValueError('Dirección inicial inválida.')
     if 'referenceProjectKey' in diseno:
         origen = diseno['referenceProjectKey']
@@ -140,7 +175,8 @@ def validar_piping(diseno):
         raise ValueError('El diseño admite hasta 200 componentes.')
     for c in componentes:
         if isinstance(c,dict) and c.get('kind')=='latrolet' and any(isinstance(host,dict) and host.get('id')==str(c.get('parentPort','')).split(':')[0] and host.get('kind')=='elbow' for host in componentes):c['kind']='elbolet'
-    ids, usados, puertos = set(), set(), {'origin':(None,'plain',None),**validar_equipos(diseno)}
+    validar_elementos_externos(diseno.get('externalObjects', []))
+    ids, usados, puertos = set(), set(), {**puertos_de_inicio(diseno), **validar_equipos(diseno)}
     for c in componentes:
         if not isinstance(c,dict) or not isinstance(c.get('id'),str) or not re.fullmatch(r'[a-zA-Z0-9_-]{1,64}',c['id']) or c['id'] in ids or c.get('kind') not in TIPOS:
             raise ValueError('Componente inválido o repetido.')
@@ -243,20 +279,19 @@ def validar_piping(diseno):
         if c['kind'] not in ('cap','gauge') and c.get('outletEnd')!='vent45':puertos[c['id']+':out']=(salida,tipo_salida,c.get('outletRating',rating) if alivio else rating)
         if c['kind']=='tee':puertos[c['id']+':branch']=(nps if c.get('teeEntry')=='branch' else c['branchNps'],'flanged' if c.get('branchEnd')=='flanged' else 'plain',rating)
         if c['kind'] in ('pipe','elbow'):puertos[c['id']+':tap']=(nps,'run',rating)
-        if c['kind'] in ('tee','pipe') and puerto=='origin':puertos[c['id']+':in']=(inlet_nps,inlet_type if c['kind']=='pipe' else 'plain',rating)
+        if c['kind'] in ('tee','pipe') and es_inicio_libre(puerto):puertos[c['id']+':in']=(inlet_nps,inlet_type if c['kind']=='pipe' else 'plain',rating)
         ids.add(c['id']);usados.add(puerto)
     validar_detalles(diseno)
     if 'northRose' in diseno:
         n=diseno['northRose']
         if not isinstance(n,dict) or type(n.get('visible')) is not bool or type(n.get('locked')) is not bool or type(n.get('angleDeg')) not in (int,float) or not math.isfinite(n['angleDeg']) or abs(n['angleDeg'])>360:raise ValueError('Orientación de rosa inválida.')
     if 'supportsLocked' in diseno and type(diseno['supportsLocked']) is not bool:raise ValueError('Estado de bloqueo de soportes inválido.')
-    validar_elementos_externos(diseno.get('externalObjects', []))
     return diseno
 
 
 def materiales_piping(diseno):
     validar_piping(diseno)
-    rows=OrderedDict();puertos={'origin':(None,'plain',None),**validar_equipos(diseno)}
+    rows=OrderedDict();puertos={**puertos_de_inicio(diseno), **validar_equipos(diseno)}
     def agregar(tipo,nps,rating,salida=None,largo=0,detalle='',terminacion=''):
         nombre=TIPOS[tipo]
         if tipo=='elbow':nombre+=' '+str(int(detalle))+'°'
@@ -277,7 +312,7 @@ def materiales_piping(diseno):
         rating=clase if extremo=='flanged' else c['rating']
         parent_kind=next((x['kind'] for x in diseno['components'] if x['id']==c['parentPort'].split(':')[0]),None)
         inlet_type,roscada=conexion_piping(c,extremo,parent_kind)
-        adaptador=not roscada and ((c['kind'] not in ('flange','flangeSW','valve','cap') and extremo=='flanged') or ((c['kind']=='cap' or c['kind']=='valve' and inlet_type=='flanged') and c['parentPort']!='origin' and extremo=='plain'))
+        adaptador=not roscada and ((c['kind'] not in ('flange','flangeSW','valve','cap') and extremo=='flanged') or ((c['kind']=='cap' or c['kind']=='valve' and inlet_type=='flanged') and not es_inicio_libre(c['parentPort']) and extremo=='plain'))
         if adaptador:agregar('flange',inlet_nps,rating)
         if c['kind'] in ('pipe','elbow','tee','reducer') and c.get('outletEnd')=='flanged':agregar('flange',c['outNps'] if c['kind']=='reducer' else nps,rating)
         if c['kind']=='tee' and c.get('branchEnd')=='flanged':agregar('flange',nps if c.get('teeEntry')=='branch' else branch_nps,rating)
@@ -304,7 +339,7 @@ def materiales_piping(diseno):
         if c['kind'] not in ('cap','gauge') and c.get('outletEnd')!='vent45':puertos[c['id']+':out']=(c['outNps'] if c['kind'] in ('reducer','weldolet','sockolet','thredolet','latrolet','elbolet','poncho') or alivio else nps,tipo,c.get('outletRating',rating) if alivio else rating)
         if c['kind']=='tee':puertos[c['id']+':branch']=(nps if c.get('teeEntry')=='branch' else c['branchNps'],'flanged' if c.get('branchEnd')=='flanged' else 'plain',rating)
         if c['kind'] in ('pipe','elbow'):puertos[c['id']+':tap']=(nps,'run',rating)
-        if c['kind'] in ('tee','pipe') and c['parentPort']=='origin':puertos[c['id']+':in']=(inlet_nps,inlet_type if c['kind']=='pipe' else 'plain',rating)
+        if c['kind'] in ('tee','pipe') and es_inicio_libre(c['parentPort']):puertos[c['id']+':in']=(inlet_nps,inlet_type if c['kind']=='pipe' else 'plain',rating)
     output=list(rows.values())
     for repair in diseno.get('repairs',[]):
         host=next(c for c in diseno['components'] if c['id']==repair['hostId'])
