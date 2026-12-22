@@ -20,6 +20,10 @@ class PipingTests(unittest.TestCase):
         resultado = json.loads(salida)
         diseno = validar_piping(resultado['design'])
         self.assertEqual(materiales_piping(diseno), resultado['materials'])
+        brida_invalida = copy.deepcopy(diseno)
+        brida_invalida['lineStarts'][-1]['flange']['rating'] = 'BAD'
+        with self.assertRaisesRegex(ValueError, 'clase'):
+            validar_piping(brida_invalida)
         sin_forma = copy.deepcopy(diseno)
         sin_forma['externalObjects'] = []
         with self.assertRaisesRegex(ValueError, 'existente'):

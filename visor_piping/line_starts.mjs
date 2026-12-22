@@ -12,7 +12,9 @@ export function isFreeOrigin(id) {
  return id === 'origin' || /^line-[a-zA-Z0-9_-]{1,48}\/start$/.test(id);
 }
 
-export function validateLineStarts(design) {
+export const CONNECTION_SHAPES = ['box','cylinder','tank'];
+
+export function validateLineStarts(design,catalog) {
  const starts = Object.hasOwn(design,'lineStarts') ? design.lineStarts : [];
  if (!Array.isArray(starts) || starts.length > 40) throw Error('Se admiten hasta 40 puntos de inicio adicionales.');
  const ids = new Set();
@@ -23,8 +25,16 @@ export function validateLineStarts(design) {
       start.position.length !== 3 || start.position.some(x => !Number.isFinite(x) || Math.abs(x) > 1e7))
    throw Error('Revisa el nombre, dirección y coordenadas del inicio.');
   if (Object.hasOwn(start,'hostId') && !design.externalObjects?.some(
-      object => object.id === start.hostId && ['box','tank'].includes(object.kind)))
+      object => object.id === start.hostId && CONNECTION_SHAPES.includes(object.kind)))
    throw Error('El punto requiere una forma o estanque existente.');
+  if (Object.hasOwn(start,'flange')) {
+   const flange = start.flange;
+   const row = catalog.items.find(item => item.nps === flange?.nps);
+   if (!start.hostId || !row || typeof flange.rating !== 'string' ||
+       !Object.hasOwn(row.flanges,flange.rating) || !Number.isFinite(flange.neckMM) ||
+       flange.neckMM < 0 || flange.neckMM > 100000)
+    throw Error('Revisa la medida nominal, clase y longitud del cuello de la salida.');
+  }
   ids.add(start.id);
  }
  return starts;
@@ -42,16 +52,21 @@ function rotateXYZ(vector, angles) {
  return [cy*u + sy*z, cx*v - sx*w, sx*v + cx*w];
 }
 
-export function linePorts(design) {
+export function linePorts(design,catalog) {
  return (design.lineStarts || []).map(start => {
   const host = (design.externalObjects || []).find(object => object.id === start.hostId);
-  const axis = DIRECTIONS[start.direction];
-  return {
-   id:startPortId(start),
-   position:host ? rotateXYZ(start.position,host.rotation).map((x,i) => x + host.position[i]) : start.position,
-   axis:host ? rotateXYZ(axis,host.rotation) : axis,
-   label:host ? host.tag + ' · ' + start.name : start.name,
-   nps:null, endType:'plain', rating:null,
-  };
+  const direction = DIRECTIONS[start.direction];
+  const axis = host ? rotateXYZ(direction,host.rotation) : direction;
+  const base = host ? rotateXYZ(start.position,host.rotation).map((x,i) => x + host.position[i]) : start.position;
+  const label = host ? host.tag + ' · ' + start.name : start.name;
+  const id = startPortId(start);
+  if (!start.flange) return {id,position:base,axis,label,nps:null,endType:'plain',rating:null};
+  const {nps,rating,neckMM} = start.flange;
+  const flangeSpec = catalog.items.find(item => item.nps === nps).flanges[rating];
+  const flangeStart = base.map((x,i) => x + axis[i]*neckMM);
+  const position = flangeStart.map((x,i) => x + axis[i]*flangeSpec.lengthMM);
+  return {id,position,axis,label,nps,rating,endType:'flanged',flangeSpec,
+   shapeOutlet:{localBase:start.position,localAxis:direction,neckMM,hostId:host.id}};
+
  });
 }

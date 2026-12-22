@@ -23,7 +23,7 @@ def puertos_de_inicio(diseno):
     inicios = diseno.get('lineStarts', [])
     if not isinstance(inicios, list) or len(inicios) > 40:
         raise ValueError('Se admiten hasta 40 puntos de inicio adicionales.')
-    formas = {objeto['id'] for objeto in diseno.get('externalObjects', []) if objeto['kind'] in ('box', 'tank')}
+    formas = {objeto['id'] for objeto in diseno.get('externalObjects', []) if objeto['kind'] in ('box', 'cylinder', 'tank')}
     ids, puertos = set(), {'origin': (None, 'plain', None)}
     for inicio in inicios:
         if not isinstance(inicio, dict):
@@ -45,7 +45,18 @@ def puertos_de_inicio(diseno):
         if 'hostId' in inicio and (not isinstance(host, str) or host not in formas):
             raise ValueError('El punto requiere una forma o estanque existente.')
         puerto = f'{"shape" if host else "line"}-{identificador}/start'
-        puertos[puerto] = (None, 'plain', None)
+        if 'flange' not in inicio:
+            puertos[puerto] = (None, 'plain', None)
+            continue
+        brida = inicio['flange']
+        if not isinstance(brida, dict) or not host:
+            raise ValueError('La salida enflanchada debe pertenecer a un equipo base o estanque.')
+        nps, clase, cuello = brida.get('nps'), brida.get('rating'), brida.get('neckMM')
+        if (type(nps) not in (int, float) or nps not in MEDIDAS
+                or not isinstance(clase, str) or clase not in MEDIDAS[nps]['flanges']
+                or type(cuello) not in (int, float) or not 0 <= cuello <= 100000):
+            raise ValueError('Revisa la medida nominal, clase y longitud del cuello de la salida.')
+        puertos[puerto] = (nps, 'flanged', clase)
     return puertos
 
 
@@ -126,7 +137,7 @@ def validar_elementos_externos(objetos):
             not isinstance(identificador, str)
             or not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", identificador)
             or identificador in ids
-            or objeto.get("kind") not in ("support", "tank", "box")
+            or objeto.get("kind") not in ("support", "tank", "box", "cylinder")
             or not isinstance(tag, str)
             or not tag.strip()
             or len(tag) > 60

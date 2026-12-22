@@ -29,6 +29,13 @@ export function drawExternalObject(parent,object,selected){
   roughness:object.kind==='support'?.92:.48,
   metalness:object.kind==='support'?0:.42,
  });
+ if(object.kind==='cylinder'){
+  const shell=new THREE.Mesh(new THREE.CylinderGeometry(a/2,a/2,height,64),surface);
+  shell.rotation.x=Math.PI/2;
+  shell.position.z=height/2;
+  group.add(shell);
+  return;
+ }
  if(object.kind==='box'){
   box(group,surface,[a,b,height],[0,0,height/2]);
   return;

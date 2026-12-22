@@ -1,4 +1,4 @@
-import {isFreeOrigin,startPortId} from './line_starts.mjs';
+import {CONNECTION_SHAPES,isFreeOrigin,startPortId} from './line_starts.mjs';
 import {nippleEnds,valveEnds} from './connections.mjs';
 import {horizontalExportAngle, projectedBounds} from './export_orientation.mjs';
 import {drawNorthRose} from './north_rose.mjs';
@@ -193,11 +193,14 @@ function refreshExternalUI(){
  $('external-select').value=active?.id||'';
  $('external-fields').hidden=!active;const frozen=supportLocked(design,active);for(const field of $('external-fields').querySelectorAll('input,select,button'))field.disabled=frozen;
  if(!active){externalFormObject=null;return;}
- const tank=active.kind==='tank';
+ const tank=active.kind==='tank', cylinder=active.kind==='cylinder';
+ $('shape-outlet-add').hidden=!CONNECTION_SHAPES.includes(active.kind);
+ $('external-width-field').hidden=cylinder;
+ $('external-height-label').textContent=cylinder?'Largo axial (mm)':'Altura (mm)';
  $('external-seat').hidden=active.kind!=='support';
  $('tank-tag-field').hidden=!tank;
  $('support-comment-field').hidden=active.kind!=='support';
- $('external-a-label').textContent=tank?'Diámetro (mm)':'Largo (mm)';
+ $('external-a-label').textContent=tank||cylinder?'Diámetro (mm)':'Largo (mm)';
  $('external-b-label').textContent=tank?'Ancho de escalera (mm)':'Ancho (mm)';
  const pipes=result.nodes.filter(node=>node.kind==='pipe');
  const previous=$('external-pipe').value;
@@ -451,6 +454,20 @@ function drawFlange(start,axis,f,parent){const rf=f.raisedFaceMM&&f.face!=='FF'?
  cylinder(start,add(start,mul(axis,hub)),f.odMM/2,metal,parent,f.hubDiameterMM/2);plate(add(start,mul(axis,hub)),axis,f,parent);
  if(rf){const shape=new THREE.Shape();shape.absarc(0,0,f.raisedFaceMM/2,0,Math.PI*2,false);const hole=new THREE.Path();hole.absarc(0,0,f.odMM*.43,0,Math.PI*2,true);shape.holes.push(hole);const m=mesh(new THREE.ExtrudeGeometry(shape,{depth:rf,bevelEnabled:false,curveSegments:48}),flangeMat,parent);m.position.copy(v(add(start,mul(axis,f.lengthMM-rf))));m.quaternion.copy(planeQuaternion(axis));}
 }
+function drawShapeOutlets(group,object,layout){
+ for(const port of layout.ports.values()){
+  const outlet=port.shapeOutlet;
+  if(outlet?.hostId!==object.id)continue;
+  const {localBase,localAxis,neckMM}=outlet;
+  const flangeBase=add(localBase,mul(localAxis,neckMM));
+  if(neckMM>0){
+   const radius=item(catalog,port.nps).odMM/2;
+   drawSleeve(localBase,localAxis,neckMM,radius,radius*.86,group);
+  }
+  drawFlange(flangeBase,localAxis,port.flangeSpec,group);
+ }
+}
+
 function bolts(seat,axis,f,parent){const n=normal(axis),b=cross(axis,n),nutH=Math.max(5,f.holeMM*.7),length=2*f.thicknessMM+3+nutH*3;
  for(let i=0;i<f.boltCount;i++){const a=(i+.5)*2*Math.PI/f.boltCount,rad=add(mul(n,Math.cos(a)*f.pitchMM/2),mul(b,Math.sin(a)*f.pitchMM/2)),p=add(seat,rad);
  const shaft=cylinder(add(p,mul(axis,-length/2)),add(p,mul(axis,length/2)),f.holeMM*.38,nutMat,parent);shaft.name='Espárrago de unión';
@@ -1010,6 +1027,7 @@ function refreshReference() {
    for (const object of reference.externalObjects || []) {
     drawExternalObject(referenceGroup, object, false);
     const group = referenceGroup.children.at(-1);
+    drawShapeOutlets(group,object,referenceLayout);
     group.userData.referenceTag = object.tag;
     if (object.kind === 'support') drawSupportTag(object, group, referenceLabels, 0xbce4f2);
    }
@@ -1042,6 +1060,7 @@ function renderModel(){
  drawPipingComponents(design, result, pipeModel);
  for(const object of design.externalObjects||[]){
   drawExternalObject(externalGroup,object,object.id===selectedExternalId);
+  drawShapeOutlets(externalGroup.children.at(-1),object,result);
   if(object.elementColor)colorPipeGroup(externalGroup.children.at(-1),object.elementColor);
  }
  const details={...design};
@@ -1564,6 +1583,16 @@ $('attach').onclick=()=>{
 };
 
 const startCoordinates=['line-start-x','line-start-y','line-start-z'];
+for(const row of catalog.items)$('line-start-nps').add(new Option(row.label,row.nps));
+function updateFlangeFields(){
+ const hosted=Boolean($('line-start-host').value);
+ $('line-start-outlet').hidden=!hosted;
+ $('line-start-flange').hidden=!hosted||$('line-start-end').value!=='flanged';
+ const previous=$('line-start-rating').value;
+ const ratings=Object.keys(item(catalog,Number($('line-start-nps').value)).flanges);
+ $('line-start-rating').replaceChildren(...ratings.map(rating=>new Option(rating,rating)));
+ if(ratings.includes(previous))$('line-start-rating').value=previous;
+}
 function fillStartForm(){
  const start=design.lineStarts?.find(item=>item.id===$('line-start-list').value);
  $('line-start-host').value=start?.hostId||'';
@@ -1571,30 +1600,48 @@ function fillStartForm(){
  $('line-start-name').value=start?.name||'';
  $('line-start-direction').value=start?.direction||'+X';
  startCoordinates.forEach((id,i)=>{$(id).value=start?.position[i]??0;});
+ $('line-start-end').value=start&&!start.flange?'plain':'flanged';
+ $('line-start-nps').value=start?.flange?.nps??2;
+ $('line-start-neck').value=start?.flange?.neckMM??100;
  $('line-start-delete').disabled=!start||design.components.some(c=>c.parentPort===startPortId(start));
- $('line-start-help').textContent=start?.hostId?'Coordenadas locales desde el centro de la base de la forma.':'Coordenadas del modelo. La línea principal permanece en el mismo dibujo.';
+ $('line-start-help').textContent=start?.hostId?'Coordenadas locales desde el centro de la base del equipo.':'Coordenadas del modelo. La línea principal permanece en el mismo dibujo.';
+ updateFlangeFields();
+ $('line-start-rating').value=start?.flange?.rating??'150#';
  $('line-start-error').textContent='';
 }
-$('line-starts').onclick=()=>{
+function openLineStarts(hostId){
  if(!updateSelected())return;
+ const starts=(design.lineStarts||[]).filter(start=>!hostId||start.hostId===hostId);
  $('line-start-list').replaceChildren(new Option('Nuevo punto',''),
-  ...(design.lineStarts||[]).map(start=>new Option(result.ports.get(startPortId(start)).label,start.id)));
+  ...starts.map(start=>new Option(result.ports.get(startPortId(start)).label,start.id)));
  $('line-start-host').replaceChildren(new Option('Libre · línea independiente',''),
-  ...(design.externalObjects||[]).filter(object=>['box','tank'].includes(object.kind)).map(object=>new Option(object.tag,object.id)));
- fillStartForm();
+  ...(design.externalObjects||[]).filter(object=>CONNECTION_SHAPES.includes(object.kind)).map(object=>new Option(object.tag,object.id)));
+ $('line-start-list').onchange=()=>{
+  fillStartForm();
+  if(hostId&&!$('line-start-list').value){
+   $('line-start-host').value=hostId;
+   $('line-start-host').onchange();
+  }
+  if(hostId)$('line-start-host').disabled=true;
+ };
+ $('line-start-list').onchange();
  $('line-start-dialog').showModal();
-};
-$('line-start-list').onchange=fillStartForm;
+}
+$('line-starts').onclick=()=>openLineStarts();
+$('shape-outlet-add').onclick=()=>openLineStarts(selectedExternalId);
 $('line-start-host').onchange=()=>{
  const host=design.externalObjects?.find(object=>object.id===$('line-start-host').value);
- $('line-start-help').textContent=host?'Coordenadas locales desde el centro de la base de la forma.':'Coordenadas del modelo. La línea principal permanece en el mismo dibujo.';
+ $('line-start-help').textContent=host?'Coordenadas locales desde el centro de la base del equipo.':'Coordenadas del modelo. La línea principal permanece en el mismo dibujo.';
  if(host){
   $('line-start-x').value=host.a/2;
   $('line-start-y').value=0;
   $('line-start-z').value=host.height/2;
   $('line-start-direction').value='+X';
  }
+ updateFlangeFields();
 };
+$('line-start-end').onchange=updateFlangeFields;
+$('line-start-nps').onchange=updateFlangeFields;
 $('line-start-close').onclick=()=>$('line-start-dialog').close();
 $('line-start-save').onclick=()=>{
  try {
@@ -1606,6 +1653,15 @@ $('line-start-save').onclick=()=>{
    direction:$('line-start-direction').value,
    ...(hostId?{hostId}:{}),
   };
+  if(hostId&&$('line-start-end').value==='flanged'){
+   start.flange={
+    nps:Number($('line-start-nps').value),
+    rating:$('line-start-rating').value,
+    neckMM:$('line-start-neck').valueAsNumber,
+   };
+   if(!Number.isFinite(start.flange.neckMM)||start.flange.neckMM<0||start.flange.neckMM>100000)
+    throw Error('Indica una longitud del cuello entre 0 y 100.000 mm.');
+  }
   if(!start.name)throw Error('Escribe un nombre para identificar el punto.');
   if(start.position.some(value=>!Number.isFinite(value)||Math.abs(value)>1e7))throw Error('Completa las coordenadas X, Y y Z en milímetros.');
   if(!mutate(next=>{
@@ -1733,6 +1789,13 @@ $('support-color-apply').onclick = () => {
 $('valve-color').onchange = () => setElementColor($('valve-color').value);
 $('valve-color-reset').onclick = () => setElementColor(null);
 
+$('base-equipment').onclick=()=>{
+ workspace.showPane('details');
+ $('section-external').open=true;
+ $('external-kind').value='box';
+ refreshExternalUI();
+ $('external-kind').focus();
+};
 $('external-add').onclick=guard(()=>{
  const kind=$('external-kind').value,support=kind==='support';
  if(support&&design.supportsLocked)throw Error('Desbloquea los soportes antes de agregar uno.');
@@ -1745,10 +1808,10 @@ $('external-add').onclick=guard(()=>{
   sequence = 1;
   while (numbers.has(sequence)) sequence++;
  }
- const tag = (support ? 'SP-' : kind==='box' ? 'FORMA-' : 'EST-') + sequence;
+ const tag = (support ? 'SP-' : kind==='tank' ? 'EST-' : 'EQ-') + sequence;
  const pipe=result.nodes.find(node=>node.id===selected&&node.kind==='pipe');
  const object={id,kind,tag,
-  ...(support?defaultSupportSize(tag):kind==='box'?{a:1000,b:800,height:1000}:{a:6000,b:850,height:5000}),
+  ...(support?defaultSupportSize(tag):kind==='tank'?{a:6000,b:850,height:5000}:{a:1000,b:800,height:1000}),
   position:[0,support?0:4500,0],rotation:[0,0,0]};
  if(support&&pipe){
   try{Object.assign(object,seatedSupport(object,pipe,pipe.length/2));}

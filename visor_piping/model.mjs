@@ -43,8 +43,8 @@ export function validateDesign(d,catalog){
   if (!d.reference || Object.hasOwn(d.reference, 'reference')) throw Error('Referencia de piping inválida.');
   validateDesign(d.reference, catalog);
  }
- validateExternalObjects(d.externalObjects);validateLineStarts(d);
- validateEquipmentList(d,catalog);const ids=new Set(),ports=new Set(['origin',...equipmentPorts(d,catalog).map(p=>p.id),...linePorts(d).map(p=>p.id)]),used=new Set();
+ validateExternalObjects(d.externalObjects);validateLineStarts(d,catalog);
+ validateEquipmentList(d,catalog);const ids=new Set(),ports=new Set(['origin',...equipmentPorts(d,catalog).map(p=>p.id),...linePorts(d,catalog).map(p=>p.id)]),used=new Set();
  for(const c of d.components){
   if(!c||typeof c.id!=='string'||!/^[a-zA-Z0-9_-]{1,64}$/.test(c.id)||ids.has(c.id)||!TYPES[c.kind])throw Error('Componente inválido o repetido.');
   if(!ports.has(c.parentPort)||(used.has(c.parentPort)&&!c.parentPort.endsWith(':tap'))||c.parentPort.endsWith(':tap')!==isOlet(c))throw Error('Hay una conexión inexistente u ocupada.');
@@ -85,7 +85,7 @@ export function validateDesign(d,catalog){
 export function compute(d,catalog){
  validateDesign(d,catalog);
  const directions=DIRECTIONS;
- const ports=new Map([['origin',{id:'origin',position:[0,0,0],axis:directions[d.direction],nps:null,endType:'plain',rating:null,label:'Inicio de la línea principal'}],...linePorts(d).map(p=>[p.id,p]),...equipmentPorts(d,catalog).map(p=>[p.id,p])]),used=new Set(),nodes=[];
+ const ports=new Map([['origin',{id:'origin',position:[0,0,0],axis:directions[d.direction],nps:null,endType:'plain',rating:null,label:'Inicio de la línea principal'}],...linePorts(d,catalog).map(p=>[p.id,p]),...equipmentPorts(d,catalog).map(p=>[p.id,p])]),used=new Set(),nodes=[];
  for(const c of d.components){
   let origin=ports.get(c.parentPort);if(origin?.hostKind==='pipe'){const frame=pipeFrame(origin.pipeNode,c.tapOffsetMM||0);origin={...origin,position:frame.point,axis:frame.axis,radialAxis:frame.normal};}const {inletType,femaleThreaded}=connection(c,origin);const inletNps=origin.nps??c.nps,nps=c.kind==='tee'&&c.teeEntry==='branch'?(c.teeRunNps??inletNps):inletNps,pipe=item(catalog,nps),rating=origin.endType==='flanged'?origin.rating:c.rating,flange=c.kind!=='flangeSW'&&origin.endType==='flanged'&&origin.flangeSpec?origin.flangeSpec:item(catalog,inletNps).flanges[rating];
   if(isOlet(c)){

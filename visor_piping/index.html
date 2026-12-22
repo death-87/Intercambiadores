@@ -1,5 +1,5 @@
 <!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Jndigital · Piping</title>
-<link rel="stylesheet" href="workspace.css?v=6"><script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script></head><body>
+<link rel="stylesheet" href="workspace.css?v=7"><script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script></head><body>
 <header class="toolbar">
  <div class="project-heading"><span class="product-name">JNDigital · Piping</span><strong id="project"></strong><span id="count" class="project-count"></span></div>
  <div class="project-actions">
@@ -22,7 +22,7 @@
  <aside class="explorer" aria-label="Explorador del ensamblaje">
   <details id="assembly-panel" class="workspace-panel" open>
   <summary>Ensamblaje</summary>
-  <button id="line-starts" type="button">Líneas y puntos de conexión</button>
+  <div class="buttons"><button id="base-equipment" type="button">Agregar equipo base</button><button id="line-starts" type="button">Líneas y puntos de conexión</button></div>
   <label for="explorer-kind">Mostrar</label>
   <select id="explorer-kind"><option value="components">Componentes</option><option value="supports">Soportes</option><option value="welds">Cordones</option><option value="equipment">Equipos</option><option value="details">Reparaciones y marcas</option><option value="external">Otros elementos</option></select>
   <label for="explorer-search">Buscar por TAG</label><input type="search" id="explorer-search" placeholder="Ej. SP-18" autocomplete="off">
@@ -143,8 +143,8 @@
  <button id="support-renumber-apply" type="button" disabled>Aplicar renumeración</button>
 </details>
 <label for="external-kind">Tipo de elemento</label>
-<select id="external-kind"><option value="support">Soporte de concreto</option><option value="tank">Estanque de almacenamiento</option><option value="box">Forma rectangular</option></select>
-<button id="external-add" type="button">Agregar elemento externo</button>
+<select id="external-kind"><option value="support">Soporte de concreto</option><option value="tank">Estanque de almacenamiento</option><option value="box">Equipo rectangular</option><option value="cylinder">Equipo cilíndrico</option></select>
+<button id="external-add" type="button">Agregar al dibujo</button>
 <button id="apply-sp-width" type="button">Cambiar ancho de la serie SP a 800 mm</button>
 <label for="external-select">Elemento en el modelo</label>
 <select id="external-select"></select>
@@ -152,8 +152,8 @@
  <label for="external-tag">Nombre / TAG</label><input id="external-tag" maxlength="60">
  <div id="tank-tag-field" hidden><label for="tank-tag-placement">Ubicación del TAG</label><select id="tank-tag-placement"><option value="top">Parte superior</option><option value="side">Costado</option><option value="hidden">Oculto</option></select></div>
  <div id="support-comment-field" hidden><label for="support-comment">Comentario del soporte</label><textarea id="support-comment" rows="3" maxlength="500"></textarea></div>
- <div class="row"><div><label id="external-a-label" for="external-a">Largo (mm)</label><input id="external-a" type="number" min="10" max="100000" step="any"></div><div><label id="external-b-label" for="external-b">Ancho (mm)</label><input id="external-b" type="number" min="10" max="100000" step="any"></div></div>
- <label for="external-height">Altura (mm)</label><input id="external-height" type="number" min="10" max="100000" step="any">
+ <div class="row"><div><label id="external-a-label" for="external-a">Largo (mm)</label><input id="external-a" type="number" min="10" max="100000" step="any"></div><div id="external-width-field"><label id="external-b-label" for="external-b">Ancho (mm)</label><input id="external-b" type="number" min="10" max="100000" step="any"></div></div>
+ <label id="external-height-label" for="external-height">Altura (mm)</label><input id="external-height" type="number" min="10" max="100000" step="any">
  <p class="note">Posición del centro de la base</p>
  <div class="row"><div><label for="external-x">X (mm)</label><input id="external-x" type="number" step="any"></div><div><label for="external-y">Y (mm)</label><input id="external-y" type="number" step="any"></div></div>
  <label for="external-z">Z (mm)</label><input id="external-z" type="number" step="any">
@@ -161,6 +161,7 @@
  <div class="row"><div><label for="external-rx">Giro X (°)</label><input id="external-rx" type="number" min="-360" max="360" step="any"></div><div><label for="external-ry">Giro Y (°)</label><input id="external-ry" type="number" min="-360" max="360" step="any"></div></div>
  <label for="external-rz">Giro Z (°)</label><input id="external-rz" type="number" min="-360" max="360" step="any">
  <div class="buttons"><button id="external-apply" type="button">Aplicar cambios</button><button id="external-remove" type="button">Quitar elemento</button></div>
+ <button id="shape-outlet-add" type="button" hidden>Agregar o editar salidas</button>
  <div id="external-seat" hidden>
   <label><input id="support-guides-in" type="checkbox"> Guías de perfil L en el canto de entrada</label>
   <label for="support-guides-in-side">Perfiles en el canto de entrada</label><select id="support-guides-in-side"><option value="both">2 · Uno a cada lado</option><option value="left">1 · Izquierdo</option><option value="right">1 · Derecho</option></select>
@@ -200,6 +201,17 @@
  </div>
  <label for="line-start-direction">Dirección de salida</label><select id="line-start-direction"><option>+X</option><option>-X</option><option>+Y</option><option>-Y</option><option>+Z</option><option>-Z</option></select>
  <p class="note" id="line-start-help"></p>
+ <div id="line-start-outlet" hidden>
+  <label for="line-start-end">Terminación del punto</label><select id="line-start-end"><option value="flanged">Enflanchada</option><option value="plain">Punto simple</option></select>
+  <div id="line-start-flange">
+   <div class="row">
+    <div><label for="line-start-nps">Diámetro nominal (NPS)</label><select id="line-start-nps"></select></div>
+    <div><label for="line-start-rating">Clase</label><select id="line-start-rating"></select></div>
+    <div><label for="line-start-neck">Longitud de cuello (mm)</label><input id="line-start-neck" type="number" min="0" max="100000" step="any" value="100"></div>
+   </div>
+   <p class="note">Las coordenadas ubican la base del cuello. La conexión de piping queda en la cara de la brida.</p>
+  </div>
+ </div>
  <p class="note">Para usar una boquilla de un equipo, selecciónala en «Punto de conexión» o en «Acoplar la entrada a».</p>
  <div class="buttons">
   <button id="line-start-save" class="primary" type="button">Guardar punto</button>
@@ -209,4 +221,4 @@
  <p id="line-start-error" role="alert"></p>
 </dialog>
 <dialog id="project-dialog" style="border:1px solid #ccdbe5;border-radius:12px;max-width:540px;width:90%;padding:22px"><h3>Guardar diseño</h3><label for="project-name">Nombre del proyecto</label><input id="project-name" maxlength="120" placeholder="Equipo piping"><div class="buttons"><button class="primary" id="project-save-local" hidden>Guardar en este navegador</button><button id="project-save-cloud">Guardar como copia</button><button class="primary" id="project-overwrite" hidden>Sobrescribir archivo</button></div><p class="note" id="project-location">Abre un diseño de la nube desde Mis diseños para actualizarlo.</p><label for="project-list">Proyectos de este navegador</label><select id="project-list" size="5"></select><div class="buttons"><button id="project-load-local" hidden>Abrir seleccionado</button><button id="project-close">Cerrar</button></div><p id="project-status" role="status"></p></dialog>
-<script type="module" src="editor.mjs?v=23"></script></body></html>
+<script type="module" src="editor.mjs?v=24"></script></body></html>

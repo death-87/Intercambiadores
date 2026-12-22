@@ -26,7 +26,7 @@ export function validateEquipmentList(design,catalog){
  return equipments;
 }
 export function sortComponents(design,catalog){
- const available=new Set(['origin',...equipmentPorts(design,catalog).map(p=>p.id),...linePorts(design).map(p=>p.id)]),ordered=[],pending=[...design.components];
+ const available=new Set(['origin',...equipmentPorts(design,catalog).map(p=>p.id),...linePorts(design,catalog).map(p=>p.id)]),ordered=[],pending=[...design.components];
  while(pending.length){let progress=false;for(let i=0;i<pending.length;){const c=pending[i];if(available.has(c.parentPort)){ordered.push(c);if(!['cap','gauge'].includes(c.kind)&&c.outletEnd!=='vent45')available.add(c.id+':out');if(c.kind==='pipe'||c.kind==='elbow')available.add(c.id+':tap');if(c.kind==='tee')available.add(c.id+':branch');if(['tee','pipe'].includes(c.kind)&&isFreeOrigin(c.parentPort))available.add(c.id+':in');pending.splice(i,1);progress=true;}else i++;}if(!progress)throw Error('No se puede acoplar: la conexión crearía un ciclo o usa una boquilla inexistente.');}
  return {...design,components:ordered};
 }

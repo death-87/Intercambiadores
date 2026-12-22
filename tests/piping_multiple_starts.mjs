@@ -46,4 +46,28 @@ assert.ok(downstream.start[2]>600);
 assert.ok(assembly.freePorts.some(p=>p.id===startPortId(independent)));
 assert.throws(()=>compute({...design,externalObjects:[]},catalog),/existente/);
 assert.throws(()=>compute({...design,lineStarts:[independent,independent]},catalog),/inicio/);
-console.log(JSON.stringify({design:connected,materials:materialRows(assembly,catalog)}));
+const nozzle = {id:'n2',name:'N2',hostId:'cylinder',position:[400,0,800],direction:'+X',
+ flange:{nps:4,rating:'300#',neckMM:100}};
+connected.externalObjects.push({
+ id:'cylinder',kind:'cylinder',tag:'EQ-2',a:800,b:800,height:1600,
+ position:[1000,2000,3000],rotation:[0,0,90],
+});
+connected.lineStarts.push(nozzle);
+connected.components.push({...pipe,id:'nozzle-pipe',parentPort:startPortId(nozzle)});
+const withNozzle = compute(JSON.parse(JSON.stringify(connected)),catalog);
+const face = withNozzle.ports.get(startPortId(nozzle));
+assert.equal(face.endType,'flanged');
+assert.equal(face.rating,'300#');
+assert.equal(face.nps,4);
+assert.deepEqual(face.position,[1000,2500+face.flangeSpec.lengthMM,3800]);
+assert.equal(withNozzle.nodes.at(-1).nps,4);
+assert.ok(withNozzle.nodes.at(-1).adapter?.reverse);
+const invalidNozzle=structuredClone(connected);
+invalidNozzle.lineStarts.at(-1).flange.rating='BAD';
+assert.throws(()=>compute(invalidNozzle,catalog),/clase/);
+const tilted=structuredClone(connected);
+tilted.externalObjects.at(-1).rotation=[0,90,0];
+const tiltedFace=compute(tilted,catalog).ports.get(startPortId(nozzle));
+assert.ok(tiltedFace.axis[2] < -.9999);
+assert.ok(Math.abs(tiltedFace.position[0]-1800)<1e-8);
+console.log(JSON.stringify({design:connected,materials:materialRows(withNozzle,catalog)}));
