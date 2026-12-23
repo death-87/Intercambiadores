@@ -6,7 +6,7 @@ import math
 import re
 from piping_details import validar_detalles,REPAIRS
 
-CATALOGO = json.loads((Path(__file__).parent / 'visor_piping' / 'catalogo.json').read_text())
+CATALOGO = json.loads((Path(__file__).parent / 'visor_piping' / 'catalogo.json').read_text(encoding='utf-8'))
 MEDIDAS = {row['nps']: row for row in CATALOGO['items']}
 TIPOS = {'pipe':'Tramo recto','poncho':'Poncho de refuerzo','weldolet':'Weldolet BW · MSS SP-97','sockolet':'Sockolet · SW','thredolet':'Thredolet · NPT','latrolet':'Latrolet · 45°','elbolet':'Elbolet', 'elbow':'Codo', 'tee':'Tee', 'reducer':'Reductor BW', 'valve':'Válvula', 'flange':'Brida WN','flangeSW':'Brida SW · ASME B16.5','couplingSW':'Copla completa SW · ASME B16.11','halfCouplingSW':'Media copla SW · ASME B16.11','couplingNPT':'Copla completa NPT · ASME B16.11','halfCouplingNPT':'Media copla NPT · ASME B16.11', 'cap':'Brida ciega','gauge':'Manómetro'}
 VALVULAS = {'gate':'compuerta','ball':'bola','globe':'globo','check':'retención','butterfly':'mariposa','psv':'PSV · seguridad','rv':'RV · alivio'}
@@ -106,7 +106,29 @@ EXTREMOS_NIPLE = {
 }
 
 
+def perfil(c):
+    if not c.get('profile'):return None
+    p=CATALOGO['profiles'].get(c['profile'])
+    if (not p or p['kind']!=c['kind'] or c['nps']>3 and p['exit']!='flanged' or c.get('outletEnd')!='welded' or c.get('branchEnd')!='welded'
+        or c['profile']=='BUSH' and c['outNps']>=c['nps'] or c['kind']=='tee' and c['branchNps']!=c['nps']):
+        raise ValueError('Perfil de catálogo incompatible.')
+    return p
+
+def salida_perfil(c,extremo):
+    p=perfil(c)
+    salida=p['entry'] if p['exit']=='flanged' and extremo=='flanged' else p['exit']
+    return 'threaded' if salida=='female' else salida
+
 def conexion_piping(c,extremo,parent_kind=None):
+    p=perfil(c)
+    if p:
+        entrada='flanged' if extremo=='flanged' and p['exit']=='flanged' else p['entry']
+        tipo='threaded' if entrada in ('male','female') else entrada
+        if not es_inicio_libre(c['parentPort']):
+            if (extremo=='socket' or extremo!=tipo and not (extremo=='plain' and tipo=='socket')
+                or extremo=='threaded' and (parent_kind=='pipe')==(entrada=='male')):
+                raise ValueError('Conexión incompatible con el perfil.')
+        return tipo,tipo=='threaded'
     if c['kind']=='gauge' and (extremo!='threaded' or parent_kind!='pipe'):
         raise ValueError('El manómetro requiere un niple con salida NPT macho.')
     entrada_valvula = EXTREMOS_VALVULA[c.get('valveConnection', 'flanged')][0] if c['kind'] == 'valve' else None
@@ -244,7 +266,8 @@ def validar_piping(diseno):
         if c['kind']=='pipe' and c.get('pipeCurveDeg',0) and c['lengthMM']/(abs(c['pipeCurveDeg'])*math.pi/180)<=MEDIDAS[nps]['odMM']/2:raise ValueError('Radio de curvatura insuficiente.')
         if c['kind']=='tee' and (c.get('teeEntry','a') not in ('a','b','branch') or type(nps) not in (int,float) or nps not in MEDIDAS):raise ValueError('Entrada o medida principal de tee inválida.')
         rating=clase if extremo=='flanged' else c['rating']
-        if c['kind']=='flangeSW':
+        if perfil(c) and c['nps']!=nps:raise ValueError('Diámetro incompatible.')
+        if c['kind']=='flangeSW' and c.get('profile')!='LJ':
             flange=MEDIDAS[nps]['flanges'][rating]
             face=(6.35 if rating=='600#' else 1.5875) if flange.get('raisedFaceMM') and flange.get('face')!='FF' else 0
             if c['lengthMM']<=flange['thicknessMM']+face:
@@ -287,10 +310,13 @@ def validar_piping(diseno):
         tipo_salida='threaded' if c['kind']=='thredolet' or (roscada and c['kind']!='halfCouplingNPT') or c['kind']=='pipe' and c.get('outletEnd')=='threaded' else 'flanged' if c['kind'] in ('pipe','elbow','tee','reducer') and c.get('outletEnd')=='flanged' or c['kind']=='valve' or c['kind'] in ('flange','flangeSW') and extremo!='flanged' else 'plain'
         if c['kind'] == 'valve':
             tipo_salida = EXTREMOS_VALVULA[c.get('valveConnection', 'flanged')][1]
-        if c['kind'] not in ('cap','gauge') and c.get('outletEnd')!='vent45':puertos[c['id']+':out']=(salida,tipo_salida,c.get('outletRating',rating) if alivio else rating)
-        if c['kind']=='tee':puertos[c['id']+':branch']=(nps if c.get('teeEntry')=='branch' else c['branchNps'],'flanged' if c.get('branchEnd')=='flanged' else 'plain',rating)
+        if perfil(c):
+            tipo_salida=salida_perfil(c,extremo)
+            if c['profile']=='BUSH':salida=c['outNps']
+        if tipo_salida!='closed' and c['kind'] not in ('cap','gauge') and c.get('outletEnd')!='vent45':puertos[c['id']+':out']=(salida,tipo_salida,c.get('outletRating',rating) if alivio else rating)
+        if c['kind']=='tee':puertos[c['id']+':branch']=(nps if c.get('teeEntry')=='branch' else c['branchNps'],salida_perfil(c,extremo) if perfil(c) else 'flanged' if c.get('branchEnd')=='flanged' else 'plain',rating)
         if c['kind'] in ('pipe','elbow'):puertos[c['id']+':tap']=(nps,'run',rating)
-        if c['kind'] in ('tee','pipe') and es_inicio_libre(puerto):puertos[c['id']+':in']=(inlet_nps,inlet_type if c['kind']=='pipe' else 'plain',rating)
+        if c['kind'] in ('tee','pipe') and es_inicio_libre(puerto):puertos[c['id']+':in']=(inlet_nps,inlet_type if c['kind']=='pipe' or perfil(c) else 'plain',rating)
         ids.add(c['id']);usados.add(puerto)
     validar_detalles(diseno)
     if 'northRose' in diseno:
@@ -303,12 +329,12 @@ def validar_piping(diseno):
 def materiales_piping(diseno):
     validar_piping(diseno)
     rows=OrderedDict();puertos={**puertos_de_inicio(diseno), **validar_equipos(diseno)}
-    def agregar(tipo,nps,rating,salida=None,largo=0,detalle='',terminacion=''):
+    def agregar(tipo,nps,rating,salida=None,largo=0,detalle='',terminacion='',etiqueta=None):
         nombre=TIPOS[tipo]
-        if tipo=='elbow':nombre+=' '+str(int(detalle))+'°'
+        if tipo=='elbow' and not etiqueta:nombre+=' '+str(int(detalle))+'°'
         if tipo=='reducer':nombre+=' '+('excéntrico' if detalle=='eccentric' else 'concéntrico')
         if tipo=='valve':nombre+=' '+VALVULAS[detalle]
-        nombre+=terminacion
+        nombre=etiqueta or nombre+terminacion
         medida=MEDIDAS[nps]['label']+(' × '+MEDIDAS[salida]['label'] if salida is not None else '')
         clase=rating if rating=='NPT' or tipo in ('flange','flangeSW','valve','cap') else '—'
         key=(nombre,medida,clase)
@@ -343,14 +369,18 @@ def materiales_piping(diseno):
         if c.get('outletEnd')=='vent45':terminacion=' · venteo a 45°'+(' · entrada NPT macho' if inlet_type=='threaded' else '')
         if c['kind']=='poncho':
             terminacion+=' · L '+format(c.get('padLengthMM',max(250,MEDIDAS[c['outNps']]['odMM']*2)),'g')+' mm · e '+format(c.get('padThicknessMM',6),'g')+' mm · '+format(c.get('padCoverageDeg',160),'g')+'°'
-        agregar(c['kind'],nps,'NPT' if roscada and (c['kind'] != 'valve' or c.get('valveConnection') == 'threaded') else rating+' / '+c.get('outletRating',rating) if alivio else rating,salida,c['lengthMM'],c['bendAngle'] if c['kind']=='elbow' else c['valveType'] if c['kind']=='valve' else c['reduction'],terminacion)
+        if perfil(c):
+            p=perfil(c)
+            agregar(c['kind'],nps,'NPT' if p['exit']!='flanged' and roscada else rating,c['outNps'] if c['profile']=='BUSH' else None,etiqueta=p['label'])
+        else:agregar(c['kind'],nps,'NPT' if roscada and (c['kind'] != 'valve' or c.get('valveConnection') == 'threaded') else rating+' / '+c.get('outletRating',rating) if alivio else rating,salida,c['lengthMM'],c['bendAngle'] if c['kind']=='elbow' else c['valveType'] if c['kind']=='valve' else c['reduction'],terminacion)
         tipo='threaded' if c['kind']=='thredolet' or (roscada and c['kind']!='halfCouplingNPT') or end_thread else 'flanged' if c['kind'] in ('pipe','elbow','tee','reducer') and c.get('outletEnd')=='flanged' or c['kind']=='valve' or c['kind'] in ('flange','flangeSW') and extremo!='flanged' else 'plain'
         if c['kind'] == 'valve':
             tipo = EXTREMOS_VALVULA[c.get('valveConnection', 'flanged')][1]
-        if c['kind'] not in ('cap','gauge') and c.get('outletEnd')!='vent45':puertos[c['id']+':out']=(c['outNps'] if c['kind'] in ('reducer','weldolet','sockolet','thredolet','latrolet','elbolet','poncho') or alivio else nps,tipo,c.get('outletRating',rating) if alivio else rating)
-        if c['kind']=='tee':puertos[c['id']+':branch']=(nps if c.get('teeEntry')=='branch' else c['branchNps'],'flanged' if c.get('branchEnd')=='flanged' else 'plain',rating)
+        if perfil(c):tipo=salida_perfil(c,extremo)
+        if tipo!='closed' and c['kind'] not in ('cap','gauge') and c.get('outletEnd')!='vent45':puertos[c['id']+':out']=(c['outNps'] if c.get('profile')=='BUSH' or c['kind'] in ('reducer','weldolet','sockolet','thredolet','latrolet','elbolet','poncho') or alivio else nps,tipo,c.get('outletRating',rating) if alivio else rating)
+        if c['kind']=='tee':puertos[c['id']+':branch']=(nps if c.get('teeEntry')=='branch' else c['branchNps'],salida_perfil(c,extremo) if perfil(c) else 'flanged' if c.get('branchEnd')=='flanged' else 'plain',rating)
         if c['kind'] in ('pipe','elbow'):puertos[c['id']+':tap']=(nps,'run',rating)
-        if c['kind'] in ('tee','pipe') and es_inicio_libre(c['parentPort']):puertos[c['id']+':in']=(inlet_nps,inlet_type if c['kind']=='pipe' else 'plain',rating)
+        if c['kind'] in ('tee','pipe') and es_inicio_libre(c['parentPort']):puertos[c['id']+':in']=(inlet_nps,inlet_type if c['kind']=='pipe' or perfil(c) else 'plain',rating)
     output=list(rows.values())
     for repair in diseno.get('repairs',[]):
         host=next(c for c in diseno['components'] if c['id']==repair['hostId'])

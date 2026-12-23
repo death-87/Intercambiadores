@@ -60,7 +60,8 @@ class PipingTests(unittest.TestCase):
         subprocess.run(['node',str(ROOT/'tests'/'support_anchor.mjs')],check=True,capture_output=True,text=True)
 
     def test_catalogo_compartido(self):
-        self.assertEqual(len(CATALOGO['items']),17)
+        self.assertEqual(len(CATALOGO['items']),18)
+        self.assertEqual(MEDIDAS[1.25]['odMM'],42.2)
         self.assertEqual(MEDIDAS[2]['odMM'],60.3)
         self.assertEqual(MEDIDAS[2.5]['odMM'],73)
         self.assertEqual(MEDIDAS[2]['flanges']['300#']['diameterMM'],165.1)

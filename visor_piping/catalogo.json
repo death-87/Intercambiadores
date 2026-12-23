@@ -123,6 +123,46 @@
       }
     },
     {
+      "nps": 1.25,
+      "label": "1 1/4\"",
+      "odMM": 42.2,
+      "flanges": {
+        "150#": {
+          "diameterMM": 115,
+          "thicknessMM": 14.3,
+          "hubDiameterMM": 59,
+          "lengthMM": 56,
+          "pitchMM": 88.9,
+          "holeMM": 15.7,
+          "boltCount": 4,
+          "odMM": 42.2,
+          "raisedFaceMM": 63.5
+        },
+        "300#": {
+          "diameterMM": 135,
+          "thicknessMM": 17.5,
+          "hubDiameterMM": 64,
+          "lengthMM": 64,
+          "pitchMM": 98.4,
+          "holeMM": 19,
+          "boltCount": 4,
+          "odMM": 42.2,
+          "raisedFaceMM": 63.5
+        },
+        "600#": {
+          "diameterMM": 135,
+          "thicknessMM": 20.7,
+          "hubDiameterMM": 64,
+          "lengthMM": 67,
+          "pitchMM": 98.4,
+          "holeMM": 19,
+          "boltCount": 4,
+          "odMM": 42.2,
+          "raisedFaceMM": 63.5
+        }
+      }
+    },
+    {
       "nps": 1.5,
       "label": "1 1/2\"",
       "odMM": 48.3,
@@ -770,6 +810,110 @@
           "maxRunNps": 36
         }
       }
+    }
+  },
+  "profiles": {
+    "SO": {
+      "kind": "flangeSW",
+      "label": "Brida SO Slip On · ASME B16.5",
+      "entry": "plain",
+      "exit": "flanged"
+    },
+    "LJ": {
+      "kind": "flangeSW",
+      "label": "Brida LJ Lap Joint · ASME B16.5",
+      "entry": "plain",
+      "exit": "flanged"
+    },
+    "TH": {
+      "kind": "flangeSW",
+      "label": "Brida TH roscada NPT · ASME B16.5",
+      "entry": "female",
+      "exit": "flanged"
+    },
+    "SW45": {
+      "kind": "elbow",
+      "label": "Codo 45° SW · 3000",
+      "entry": "socket",
+      "exit": "socket"
+    },
+    "SW90": {
+      "kind": "elbow",
+      "label": "Codo 90° SW · 3000",
+      "entry": "socket",
+      "exit": "socket"
+    },
+    "SWT": {
+      "kind": "tee",
+      "label": "Tee SW · 3000",
+      "entry": "socket",
+      "exit": "socket"
+    },
+    "SWC": {
+      "kind": "couplingSW",
+      "label": "Copla SW · 3000",
+      "entry": "socket",
+      "exit": "socket"
+    },
+    "SWH": {
+      "kind": "halfCouplingSW",
+      "label": "Media copla SW · 3000",
+      "entry": "socket",
+      "exit": "plain"
+    },
+    "SWEND": {
+      "kind": "couplingSW",
+      "label": "Tapa SW · 3000",
+      "entry": "socket",
+      "exit": "closed"
+    },
+    "NPT45": {
+      "kind": "elbow",
+      "label": "Codo 45° NPT · 3000",
+      "entry": "female",
+      "exit": "female"
+    },
+    "NPT90": {
+      "kind": "elbow",
+      "label": "Codo 90° NPT · 3000",
+      "entry": "female",
+      "exit": "female"
+    },
+    "NPTT": {
+      "kind": "tee",
+      "label": "Tee NPT · 3000",
+      "entry": "female",
+      "exit": "female"
+    },
+    "NPTC": {
+      "kind": "couplingNPT",
+      "label": "Copla NPT · 3000",
+      "entry": "female",
+      "exit": "female"
+    },
+    "NPTH": {
+      "kind": "halfCouplingNPT",
+      "label": "Media copla NPT · 3000",
+      "entry": "female",
+      "exit": "plain"
+    },
+    "NPTEND": {
+      "kind": "couplingNPT",
+      "label": "Tapa NPT · 3000",
+      "entry": "female",
+      "exit": "closed"
+    },
+    "PLUG": {
+      "kind": "couplingNPT",
+      "label": "Tapón hexagonal NPT",
+      "entry": "male",
+      "exit": "closed"
+    },
+    "BUSH": {
+      "kind": "couplingNPT",
+      "label": "Bushing NPT M/H",
+      "entry": "male",
+      "exit": "female"
     }
   }
 }

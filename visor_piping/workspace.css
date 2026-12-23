@@ -139,3 +139,73 @@ summary.section::marker { color:var(--teal); }
 #line-start-dialog::backdrop { background: #102a3b70; }
 #line-start-dialog .row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 #line-start-error:empty { display: none; }
+
+/* Keep drawing and tools within a single editor viewport. */
+body { display:flex; flex-direction:column; min-height:440px; }
+.toolbar { padding:7px 10px; gap:6px; }
+.project-heading { grid-template-columns:auto auto; align-items:center; column-gap:9px; }
+.project-heading strong { grid-row:1/3; grid-column:2; font-size:15px; max-width:25vw; max-height:44px; overflow:auto; }
+#backup-info,.status { padding:4px 10px; min-height:0; max-height:45px; overflow:auto; flex:none; }
+.layout { flex:1 1 0; min-height:0; grid-template-rows:minmax(0,1fr); }
+.layout,.drawing,.panel,.explorer { min-height:0; }
+.panel,.explorer { padding:8px; max-height:none; overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; }
+.drawing { overflow:hidden; }
+.canvas-wrap { min-height:0; flex:1 1 0; aspect-ratio:auto; }
+.drawing-bar { padding:5px; gap:4px; justify-content:flex-start; }
+.drawing-bar button,.drawing-bar select,.toolbar button { padding:5px 8px; min-height:32px; font-size:12px; }
+.drawing-caption { padding:4px 8px; max-height:43px; overflow:auto; }
+.inspector-tabs { position:sticky; top:-8px; z-index:2; padding:5px 0; background:var(--paper); }
+.inspector-tabs button { flex:1 1 auto; font-size:11px; padding:4px; min-height:30px; }
+.panel .control-section,.controls { margin:4px 0; padding-bottom:1px; }
+.panel .section { padding-top:4px; }
+.panel label { margin:5px 0 2px; }
+.panel #inspector-detail { margin-bottom:2px; }
+#parts-open { width:100%; }
+#sw-shortcut { margin-top:4px; font-size:12px; }
+.commit-row { position:sticky; bottom:-8px; z-index:1; background:var(--paper); padding:6px 0; box-shadow:0 -4px 8px #1730440c; }
+.commit-row:not(:has(button:not([hidden]))) { display:none; }
+@media(min-width:901px){
+ .layout { --explorer-column:clamp(166px,15vw,242px); --inspector-column:clamp(270px,23vw,355px); }
+}
+@media(max-width:900px){
+ .layout { display:grid; grid-template-columns:minmax(0,2fr) minmax(0,3fr); grid-template-rows:minmax(0,1.25fr) minmax(0,1fr); }
+ .explorer,.panel { min-width:0; max-height:none; }
+ .drawing-caption,.product-name { display:none; }
+ .drawing-bar { flex-wrap:nowrap; overflow-x:auto; }
+ .drawing-bar>* { flex:none; }
+ .toolbar { padding:4px; }
+ .project-actions { gap:3px; }
+ .project-actions button,.file-menu summary { padding:4px; font-size:11px; }
+}
+@media(max-width:530px){
+ .layout { grid-template-columns:minmax(0,1fr) minmax(0,2fr); }
+ .panel,.explorer { padding:5px; overflow-wrap:anywhere; }
+ .panel .row { grid-template-columns:1fr; }
+ .inspector-tabs { position:static; }
+ .workspace-panel>summary { font-size:12px; }
+ .explorer button { padding:4px; font-size:12px; min-width:0; }
+ .project-heading { display:none; }
+ #backup-info,.status { font-size:11px; max-height:37px; }
+}
+body.focus-view .layout { display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1fr); }
+body.focus-view .panel,body.focus-view .explorer { display:none; }
+body.focus-view .drawing { grid-area:1/1; }
+@media(pointer:coarse){
+ .drawing-bar button,.toolbar button,.inspector-tabs button { min-height:40px; }
+}
+#drawing-options {
+ position:fixed; inset:auto; margin:0; padding:14px; width:min(285px,95vw);
+ max-height:70vh; overflow:auto; border:1px solid var(--border); border-radius:10px;
+ background:white; color:var(--ink); box-shadow:0 10px 36px #112b4140;
+}
+#drawing-options input[type=checkbox] { min-height:0; width:16px; height:16px; vertical-align:middle; accent-color:var(--teal); }
+#drawing-options details,#drawing-options button { margin-top:12px; }
+#drawing-options label { white-space:normal; }
+.empty-hint,.empty-hint b { color:#e0eef6; text-shadow:0 1px 4px #0f2431; }
+.drawing:has(#viewport[hidden]) .empty-hint,.drawing:has(#viewport[hidden]) .empty-hint b { color:var(--ink); text-shadow:none; }
+.drawing-bar { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:thin; }
+.drawing-bar>* { flex:none; }
+.drawing-bar .view-controls { flex-wrap:nowrap; }
+@media(min-width:901px) and (max-width:1250px){
+ .drawing-bar { flex-wrap:wrap; }
+}

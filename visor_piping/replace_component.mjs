@@ -1,3 +1,4 @@
+import {socketFlange} from './socket_flange.mjs';
 import {compute,isOlet,item,TYPES} from './model.mjs';
 import {sortComponents} from './equipment.mjs';
 import {adaptValveEdit} from './valve_edit.mjs';
@@ -7,9 +8,13 @@ export function replaceComponent(design,id,value,catalog){
  const d=structuredClone(design),before=compute(d,catalog),c=d.components.find(c=>c.id===id),node=before.nodes.find(n=>n.id===id);if(!c)throw Error('Selecciona un componente.');
  const wasOlet=isOlet(c),oldKind=c.kind,wasThreaded=c.valveConnection==='threaded';
  if(wasOlet!==isOlet(choice))throw Error('Una derivación sobre el tubo debe reemplazarse por otra derivación; un elemento en línea, por otro elemento en línea.');
- c.kind=choice.kind;delete c.nippleType;delete c.longRadius;delete c.catalogElbolet;
+ delete c.profile;delete c.lapThickness;delete c.headMM;c.kind=choice.kind;delete c.nippleType;delete c.longRadius;delete c.catalogElbolet;
  if(choice.longRadius)c.longRadius=true;
- if(choice.kind==='flangeSW'&&oldKind!=='flangeSW')c.lengthMM=item(catalog,node.nps).flanges[node.rating].lengthMM;
+ if(choice.kind==='flangeSW'&&oldKind!=='flangeSW'){
+  const sw=socketFlange(node.nps,node.rating,item(catalog,node.nps).flanges[node.rating]);
+  if(!sw)throw Error('Sin referencia SW para este diámetro y clase. Agrega la brida por separado con el largo del fabricante.');
+  c.lengthMM=sw.lengthMM;
+ }
 if(choice.reduction)c.reduction=choice.reduction;if(choice.valveType)c.valveType=choice.valveType;
  // Mantener el host y la boca del ramal; nunca cambiar a otra línea en silencio.
  if(c.kind==='poncho'&&oldKind!=='poncho'){
