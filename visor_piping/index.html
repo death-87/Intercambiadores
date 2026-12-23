@@ -33,7 +33,7 @@
  </aside>
  <section class="drawing" aria-label="Visor del diseño">
   <div class="drawing-bar">
-   <button class="primary" id="quick-route">+ Trazar</button>
+   <button class="primary" id="quick-route">+ Trazar</button><button type="button" id="join-open">Unir con equipo</button>
    <div class="view-controls" aria-label="Tipo de vista"><button id="view-3d" type="button" aria-pressed="true">Modelo 3D</button><button id="view-2d" type="button" aria-pressed="false">Plano 2D</button></div>
    <div class="view-controls" id="model-views" aria-label="Orientación 3D">
     <select id="model-angle" aria-label="Orientación del modelo"><option value="iso">Isométrica</option><option value="front">Frontal</option><option value="top">Superior</option><option value="side">Lateral</option></select>
@@ -238,10 +238,22 @@
 #route input,#route select,#route button{width:100%;box-sizing:border-box;margin:4px 0;min-height:32px}
 #route small{display:block;margin:5px 0;line-height:1.4}#route-error{color:#ac3024}
 </style>
+<dialog id="join-box" style="width:min(430px,94vw);border:1px solid #a1bcc0;border-radius:12px;color:#183844">
+<strong>Unir línea y equipo</strong>
+<label>Salida de la línea<select id="join-line"></select></label>
+<label>Boquilla del equipo<select id="join-nozzle"></select></label>
+<button id="join-edit">Editar boquilla</button>
+<label>Ajuste<select id="join-mode"><option value="pipe">Ajustar último tubo · dejar fijo el equipo</option><option value="equipment">Mover equipo · dejar fija la línea</option></select></label>
+<p class="note" id="join-info" role="status"></p>
+<div class="buttons"><button class="primary" id="join-save">Confirmar unión</button></div>
+<div id="join-existing"><label>Uniones actuales<select id="join-list"></select></label>
+<button id="join-remove">Separar sin mover las piezas</button></div>
+<div class="buttons"><button id="join-close">Cerrar</button></div>
+</dialog>
 <dialog id="route" aria-label="Dibujo continuo">
 <header><strong>Continuar trazado</strong><button id="route-close" aria-label="Cerrar">×</button></header>
 <label>Conexión<select id="route-port"></select></label>
-<button type="button" id="route-nozzle" hidden>Editar boquilla del equipo</button>
+<button type="button" id="route-join" hidden>Unir con equipo</button><button type="button" id="route-nozzle" hidden>Editar boquilla del equipo</button>
 <div class="pair"><label>NPS<select id="route-size"></select></label><label>Clase de brida<select id="route-rating"></select></label></div>
 <label>Componente<select id="route-kind"></select></label>
 <div class="pair"><label id="route-mm-box">Largo (mm)<input id="route-mm" type="number" step="any" min="10" value="1000"></label>
@@ -251,4 +263,4 @@
 <button class="primary" id="route-add">Agregar y continuar ↵</button>
 <small>Enter agrega · R gira 90° · Esc cierra. Medidas de referencia sin descontar inserción ni roscado.</small>
 </dialog>
-<script type="module" src="editor.mjs?v=28"></script></body></html>
+<script type="module" src="editor.mjs?v=29"></script></body></html>

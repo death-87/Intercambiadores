@@ -318,6 +318,17 @@ def validar_piping(diseno):
         if c['kind'] in ('pipe','elbow'):puertos[c['id']+':tap']=(nps,'run',rating)
         if c['kind'] in ('tee','pipe') and es_inicio_libre(puerto):puertos[c['id']+':in']=(inlet_nps,inlet_type if c['kind']=='pipe' or perfil(c) else 'plain',rating)
         ids.add(c['id']);usados.add(puerto)
+    joins=diseno.get('faceJoins',[])
+    if not isinstance(joins,list) or len(joins)>len(componentes):
+        raise ValueError('Lista de uniones inválida.')
+    for joint in joins:
+        if not isinstance(joint,dict):raise ValueError('Unión inválida.')
+        a,b=joint.get('line'),joint.get('nozzle')
+        if (not isinstance(a,str) or not isinstance(b,str) or not a.endswith(':out')
+            or not b.startswith(('eq-','shape-')) or a in usados or b in usados
+            or a not in puertos or b not in puertos or puertos[a][1]!='flanged' or puertos[a]!=puertos[b]):
+            raise ValueError('Unión de bridas incompatible o duplicada.')
+        usados.update((a,b))
     validar_detalles(diseno)
     if 'northRose' in diseno:
         n=diseno['northRose']

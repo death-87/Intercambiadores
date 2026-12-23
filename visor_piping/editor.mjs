@@ -30,7 +30,7 @@ import {DEFAULT_REPAIR_COLOR,REPAIRS,componentCoordinates,removeDetails} from '.
 import {drawRepairs,createAnnotations,arrangeAnnotations} from './details_view.mjs';
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
-import {add,sub,mul,dot,norm,normal,cross,blankDesign,compute,validateDesign,descendants,item,materialRows,TYPES,VALVES,isRelief,isOlet,isCoupling,elbowRadius,branchCatalogRow} from './model.mjs?v=26';
+import {add,sub,mul,dot,norm,normal,cross,blankDesign,compute,validateDesign,descendants,item,materialRows,TYPES,VALVES,isRelief,isOlet,isCoupling,elbowRadius,branchCatalogRow} from './model.mjs?v=29';
 import {elbowSeat} from './elbow_surface.mjs';
 import {saveLocal,listLocal} from './projects.mjs';
 import {adaptValveEdit} from './valve_edit.mjs';
@@ -2357,6 +2357,7 @@ function openRoute(x=innerWidth-350,y=70){
 function routePort(){
  const p=result.ports.get(rp.value);
  $('route-nozzle').hidden=!editablePort(p.id);
+ $('route-join').hidden=p.endType!=='flanged';
  rs.disabled=p.nps!=null;if(rs.disabled)rs.value=p.nps;
  rr.disabled=p.endType==='flanged';if(rr.disabled)rr.value=p.rating;
  routeOptions();
@@ -2444,4 +2445,53 @@ route.onkeydown=e=>{
  if(e.key==='Escape')route.close();
  if(e.key==='Enter'&&e.target.tagName!=='BUTTON'){e.preventDefault();if(!e.repeat)routeAdd();}
  if(e.key.toLowerCase()==='r'&&!$('route-roll-box').hidden){e.preventDefault();$('route-roll').value=(+$('route-roll').value+90)%360;}
+};
+import {planJoin,isEquipmentPort} from './join.mjs';
+const joinBox=$('join-box'),jl=$('join-line'),jn=$('join-nozzle'),jm=$('join-mode');
+function joinPreview(){
+ $('join-edit').disabled=!jn.value;
+ $('join-save').disabled=true;
+ try{
+  if(!jl.value)throw Error('Falta una salida enflanchada libre. Agrega una brida al extremo del tubo.');
+  if(!jn.value)throw Error('No hay una boquilla enflanchada libre en este ensamblaje.');
+  const plan=planJoin(design,result,jl.value,jn.value,jm.value);
+  compute(plan.design,catalog);
+  $('join-info').textContent=plan.note;
+  $('join-save').disabled=false;
+  return plan;
+ }catch(err){$('join-info').textContent=err.message;}
+}
+function openJoin(preferred){
+ if(!updateSelected())return;
+ const ports=result.freePorts.filter(p=>p.endType==='flanged');
+ const label=p=>p.label+' · '+item(catalog,p.nps).label+' · '+p.rating;
+ const list=(select,options)=>{
+  select.replaceChildren(...options.map(p=>new Option(label(p),p.id)));
+  if(options.some(p=>p.id===preferred))select.value=preferred;
+  else if(options.length>1)select.add(new Option('Selecciona…','',true,true),0);
+ };
+ list(jl,ports.filter(p=>!isEquipmentPort(p)&&p.id.endsWith(':out')));
+ list(jn,ports.filter(isEquipmentPort));
+ jm.value='pipe';
+ $('join-existing').hidden=!design.faceJoins?.length;
+ $('join-list').replaceChildren(...(design.faceJoins||[]).map((j,i)=>new Option(result.ports.get(j.line).label+' ↔ '+result.ports.get(j.nozzle).label,i)));
+ joinPreview();
+ joinBox.showModal();
+}
+$('join-open').onclick=()=>openJoin(selected?selected+':out':activePort);
+$('route-join').onclick=()=>{route.close();openJoin(rp.value);};
+jl.onchange=jn.onchange=jm.onchange=joinPreview;
+$('join-close').onclick=()=>joinBox.close();
+$('join-edit').onclick=()=>{joinBox.close();editNozzle(jn.value);};
+$('join-save').onclick=guard(()=>{
+ const plan=joinPreview();if(!plan)return;
+ const note=jl.selectedOptions[0].text+' ↔ '+jn.selectedOptions[0].text;
+ clearTimeout(liveTimer);selected=null;clearOtherSelection();
+ setDesign(plan.design);joinBox.close();$('kind').value='pipe';defaults();refresh();
+ status('Unión realizada: '+note+'. Guarda el proyecto.');
+});
+$('join-remove').onclick=()=>{
+ if(mutate(d=>d.faceJoins.splice(Number($('join-list').value),1))){
+  joinBox.close();status('Unión separada. Las piezas conservan su posición.');
+ }
 };

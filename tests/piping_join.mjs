@@ -1,0 +1,21 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {compute,blankDesign,materialRows} from '../visor_piping/model.mjs';
+import {planJoin} from '../visor_piping/join.mjs';
+const read=f=>JSON.parse(fs.readFileSync(new URL('../visor_piping/'+f+'.json',import.meta.url)));
+const cat=read('catalogo'),base=read('ejemplo').components[0];
+const e={id:'e1',tag:'Equipo',position:[1300,0,0],rotationDeg:0,asset:{format:'three-buffer-v1',data:{object:{type:'Group',uuid:'test'}}},ports:[{id:'n1',tag:'N1',nps:1,rating:'300#',position:[0,0,0],axis:[-1,0,0]}]};
+const d={...blankDesign(),direction:'+X',equipments:[e],components:[{...base,nps:1},{...base,nps:1,id:'fsw',tag:'FSW01',kind:'flangeSW',lengthMM:26.5875,parentPort:'p1:out'}]};
+function join(mode='pipe'){return planJoin(d,compute(d,cat),'fsw:out','eq-e1/n1',mode).design;}
+const connected=join(),r=compute(connected,cat);
+assert.equal(r.nodes[1].end[0],1297);
+assert.equal(d.components[0].lengthMM,1000);
+assert(!r.freePorts.some(p=>['fsw:out','eq-e1/n1'].includes(p.id)));
+assert.equal(materialRows(r,cat).length,2);
+const changed=structuredClone(connected);changed.components[0].lengthMM+=2;assert.throws(()=>compute(changed,cat));
+e.position[1]=100;assert.throws(()=>join(),/Desfase/);
+const moved=join('equipment');compute(moved,cat);assert.equal(moved.equipments[0].position[1],0);
+e.ports[0].nps=2;assert.throws(()=>join(),/reducción/);
+e.ports[0].nps=1;e.ports[0].rating='150#';assert.throws(()=>join(),/Clases/);
+e.ports[0].rating='300#';e.ports[0].axis=[1,0,0];assert.throws(()=>join(),/enfrentadas/);
+console.log(JSON.stringify(connected));

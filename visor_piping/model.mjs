@@ -3,6 +3,7 @@ import {validateExternalObjects} from './external.mjs';
 import {ponchoDimensions} from './poncho.mjs';
 import {pipeHeading,pipeFrame} from './pipe_path.mjs';
 import {validateDetails,repairRows} from './details.mjs';
+import {reserveJoins} from './join.mjs';
 import {ends} from './parts.mjs';
 import {connection,threadDetail,nippleEnds,valveEnds} from './connections.mjs';
 import {elbowSeat} from './elbow_surface.mjs';
@@ -186,6 +187,7 @@ export function compute(d,catalog){
   if(c.kind==='pipe')ports.set(c.id+':tap',{hostKind:'pipe',pipeNode:node,id:c.id+':tap',position:start,axis,nps,endType:'run',rating,runLengthMM:c.lengthMM,label:c.tag+' · línea principal'});
   if(branch)ports.set(branch.id,branch);
  }
+ reserveJoins(d,ports,used);
  const freePorts=[...ports.values()].filter(p=>!used.has(p.id)&&p.endType!=='run');return {nodes,ports,freePorts,repairs:d.repairs||[],annotations:d.annotations||[]};
 }
 export function descendants(d,id){const ids=new Set([id]);let change=true;while(change){change=false;for(const c of d.components)if(ids.has(c.parentPort.split(':')[0])&&!ids.has(c.id)){ids.add(c.id);change=true;}}return ids;}
