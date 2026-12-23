@@ -312,7 +312,12 @@ def mostrar_piping(validar_equipo=None):
                 equipment=next((e for e in design.get('equipments',[]) if e['id']==value.get('equipmentId')),None)
                 if equipment is None:raise ValueError('Selecciona un equipo existente.')
                 from piping_equipment import abrir_equipo
+                if not equipment.get('sourceDesign'):
+                    raise ValueError('Este equipo requiere el JSON original del intercambiador para editar su geometría.')
                 abrir_equipo(equipment)
+                nozzle_id=value.get('nozzleId')
+                if nozzle_id and any(p['id']==nozzle_id for p in equipment['ports']):
+                    st.session_state['jn_piping_equipment_draft']['_focusPipingPort']=nozzle_id
                 st.session_state['piping_equipment_existing']=equipment['id']
                 st.session_state['jn_piping_edit_event']=value['eventId']
                 st.session_state['jn_piping_go_equipment']=True

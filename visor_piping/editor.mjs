@@ -578,14 +578,59 @@ function label(text, position, supportLabel = false) {
  return sprite;
 }
 let totalSize=1500,capturing=false;
-function equipmentForm(){const e=(design.equipments||[]).find(e=>e.id===$('equipment').value);for(const [id,i] of [['equipment-x',0],['equipment-y',1],['equipment-z',2]])$(id).value=e?.position[i]??0;$('equipment-rotation').value=e?.rotationDeg??0;$('equipment-apply').disabled=!e;$('equipment-remove').disabled=!e;$('equipment-edit').disabled=!e?.sourceDesign;}
+function editablePort(id){
+ const p=result.ports.get(id);
+ return !!(p?.equipmentId||p?.shapeOutlet);
+}
+function editNozzle(id){
+ if(!updateSelected())return;
+ const port=result.ports.get(id);
+ if(port?.shapeOutlet){
+  const start=design.lineStarts.find(s=>startPortId(s)===id);
+  openLineStarts(start.hostId);
+  $('line-start-list').value=start.id;
+  $('line-start-list').onchange();
+  return;
+ }
+ const e=design.equipments?.find(e=>e.id===port?.equipmentId);
+ if(!e?.sourceDesign){status('Importa el JSON original del equipo para modificar la geometría de sus boquillas.',true);return;}
+ if(equipmentTimer){clearTimeout(equipmentTimer);equipmentTimer=null;if(!$('equipment-apply').onclick())return;}
+ const nozzle=e.ports.find(p=>'eq-'+e.id+'/'+p.id===id);
+ notify('edit_equipment',{equipmentId:e.id,nozzleId:nozzle.id,eventId:uid()});
+}
+function nozzleSelector(e){
+ const list=$('equipment-port'),previous=list.value;
+ $('equipment-nozzles').hidden=!e?.ports.length;
+ if(!e?.ports.length)return;
+ list.replaceChildren(...e.ports.map(p=>{
+  const id='eq-'+e.id+'/'+p.id;
+  const child=design.components.find(c=>c.parentPort===id);
+  return new Option(p.tag+' · '+item(catalog,p.nps).label+' · '+p.rating+(child?' → '+child.tag:' · libre'),id);
+ }));
+ if([...list.options].some(o=>o.value===previous))list.value=previous;
+ $('equipment-port-edit').disabled=!e.sourceDesign;
+ $('equipment-port-note').textContent=e.sourceDesign?'Ajusta la salida en el editor y pulsa «Usar este equipo en Piping».':'Se requiere el JSON original del equipo para editar las boquillas.';
+}
+$('equipment-port-edit').onclick=() => editNozzle($('equipment-port').value);
+$('route-nozzle').onclick=()=>{const id=$('route-port').value;$('route').close();editNozzle(id);};
+$('attach-nozzle').onclick=()=>editNozzle($('attach-port').value);
+function protectConnected(old,next){
+ for(const p of old.ports){
+  const child=design.components.find(c=>c.parentPort==='eq-'+old.id+'/'+p.id);
+  if(!child)continue;
+  const q=next.ports.find(port=>port.id===p.id);
+  if(!q||p.nps!==q.nps||p.rating!==q.rating)
+   throw Error('La boquilla '+p.tag+' está conectada a '+child.tag+'. Desacopla la línea antes de cambiar diámetro o clase.');
+ }
+}
+function equipmentForm(){const e=(design.equipments||[]).find(e=>e.id===$('equipment').value);for(const [id,i] of [['equipment-x',0],['equipment-y',1],['equipment-z',2]])$(id).value=e?.position[i]??0;$('equipment-rotation').value=e?.rotationDeg??0;$('equipment-apply').disabled=!e;$('equipment-remove').disabled=!e;$('equipment-edit').disabled=!e?.sourceDesign;nozzleSelector(e);}
 function addNameplate(group,e){
  const canvas=document.createElement('canvas');canvas.width=1024;canvas.height=384;const ctx=canvas.getContext('2d');ctx.fillStyle='#102a3b';ctx.fillRect(0,0,1024,384);ctx.strokeStyle='#76d4bd';ctx.lineWidth=12;ctx.strokeRect(14,14,996,356);ctx.textAlign='center';ctx.fillStyle='#76d4bd';ctx.font='36px sans-serif';ctx.fillText('JNDIGITAL · EQUIPO',512,95);ctx.fillStyle='#ffffff';let font=110;do{ctx.font='bold '+font+'px sans-serif';font-=4;}while(ctx.measureText(e.tag).width>920&&font>20);ctx.fillText(e.tag,512,250,920);
  const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;const plate=mesh(new THREE.BoxGeometry(.90,.34,.018),new THREE.MeshBasicMaterial({map:texture}),group);plate.name='Nameplate · '+e.tag;plate.visible=labelsVisible;
  if(e.nameplate?.matrix){plate.matrixAutoUpdate=false;plate.matrix.fromArray(e.nameplate.matrix);}else{const box=new THREE.Box3().setFromObject(group),size=box.getSize(new THREE.Vector3()),center=box.getCenter(new THREE.Vector3()),width=Math.min(900,Math.max(250,size.x*.6));plate.scale.set(width/.9,width/.9,width/.9);plate.rotation.x=Math.PI/2;plate.position.set(center.x,box.min.y-12,center.z);}
 }
 function equipmentKey(e){return e.asset.data.object.uuid+'|'+e.tag+'|'+JSON.stringify(e.nameplate||null);}
-function selectEquipment(id){if(!id)return;clearOtherSelection();workspace.showPane('details');$('section-equipment').open=true;selected=null;selectedEquipmentId=id;$('equipment').value=id;equipmentForm();highlight();workspace.refresh();status('Equipo '+(design.equipments||[]).find(e=>e.id===id).tag+' seleccionado. Puedes moverlo aquí o abrir Editar equipo.');}
+function selectEquipment(id){if(!id)return;clearOtherSelection();workspace.showPane('details');$('section-equipment').open=true;selected=null;selectedEquipmentId=id;$('equipment').value=id;equipmentForm();highlight();workspace.refresh();$('section-equipment').scrollIntoView({block:'nearest'});status('Equipo '+(design.equipments||[]).find(e=>e.id===id).tag+' seleccionado. Puedes moverlo aquí o abrir Editar equipo.');}
 function equipmentDisplayKey(e){return equipmentKey(e)+'|'+(e.elementColor||'');}
 function syncEquipmentModels(){
  for(const group of [...equipmentModel.children]){const e=(design.equipments||[]).find(e=>e.id===group.userData.equipmentId);if(!e||group.userData.assetKey!==equipmentDisplayKey(e)){equipmentModel.remove(group);clear(group);}}
@@ -1639,6 +1684,9 @@ let equipmentTimer=null;for(const id of ['equipment-x','equipment-y','equipment-
 $('equipment-remove').onclick=()=>mutate(d=>{const id=$('equipment').value;if(d.components.some(c=>c.parentPort.startsWith('eq-'+id+'/')))throw Error('Desacopla o elimina primero las líneas conectadas al equipo.');d.equipments=d.equipments.filter(e=>e.id!==id);removeDetails(d,new Set(),new Set([id]));});
 function refreshAttachPorts(){
  const control=$('attach-port'), previous=control.value;
+ const section=$('section-components'),build=$('section-construction');
+ if(selected&&section.previousElementSibling!==build)build.after(section);
+ else if(!selected&&section.previousElementSibling!==$('continuation'))$('continuation').after(section);
  const component=design.components.find(c=>c.id===selected);
  const downstream=component ? descendants(design,component.id) : new Set();
  const targets=component && !isOlet(component) ?
@@ -1647,14 +1695,17 @@ function refreshAttachPorts(){
   ...targets.map(port=>new Option(port.label,port.id)));
  control.value=targets.some(port=>port.id===previous)?previous:
   targets.some(port=>port.id===activePort)?activePort:'';
- $('attach').disabled=!control.value;
+ $('attach').disabled=!control.value;$('attach-nozzle').hidden=!editablePort(control.value);
 }
-$('attach-port').onchange=()=>{$('attach').disabled=!$('attach-port').value;};
+$('attach-port').onchange=()=>{$('attach-nozzle').hidden=!editablePort($('attach-port').value);$('attach').disabled=!$('attach-port').value;};
 $('attach').onclick=()=>{
  const target=$('attach-port').value,id=selected;
  if(!id||!target||!updateSelected())return;
  if(mutate(d=>{
   const component=d.components.find(c=>c.id===id);
+  const source=result.nodes.find(n=>n.id===id),dest=result.ports.get(target);
+  const inlet=source.origin.nps??component.nps;
+  if(dest?.nps&&inlet!==dest.nps)throw Error('Entrada '+item(catalog,inlet).label+' y destino '+item(catalog,dest.nps).label+'. Corrige la boquilla si corresponde o agrega una reducción.');
   component.parentPort=target;
   if(component.kind==='pipe'&&(target.startsWith('eq-')||target.startsWith('shape-'))){
    component.pipeYawDeg=0;
@@ -1752,6 +1803,9 @@ $('line-start-save').onclick=()=>{
   if(!mutate(next=>{
    const starts=next.lineStarts ||= [];
    const index=starts.findIndex(item=>item.id===start.id);
+   if(index>=0&&design.components.some(c=>c.parentPort===startPortId(start))&&
+      (start.flange?.nps!==starts[index].flange?.nps||start.flange?.rating!==starts[index].flange?.rating))
+    throw Error('La salida está conectada. Desacopla la línea antes de cambiar el diámetro o la clase.');
    if(index>=0)starts[index]=start;
    else starts.push(start);
   }))throw Error('No se pudo guardar el punto. Revisa los datos y las conexiones existentes.');
@@ -2173,7 +2227,7 @@ window.addEventListener('message',e=>{if(e.data.type!=='streamlit:render')return
   }
   notify('reference_applied', {referenceToken:lastReferenceImport});
  }
- if(serverArgs.equipment_import&&serverArgs.equipment_import_token!==design.equipmentImportToken){const token=serverArgs.equipment_import_token,e=serverArgs.equipment_import;const ok=mutate(d=>{d.equipments ||= [];const i=d.equipments.findIndex(old=>old.id===e.id);if(i>=0)d.equipments[i]={...e,position:d.equipments[i].position,rotationDeg:d.equipments[i].rotationDeg};else d.equipments.push(e);d.equipmentImportToken=token;});if(ok){notify('equipment_applied',{equipmentApplied:token});status('Equipo incorporado. Elige una boquilla para continuar el piping.');}else notify('equipment_error',{equipmentApplied:token});}
+ if(serverArgs.equipment_import&&serverArgs.equipment_import_token!==design.equipmentImportToken){const token=serverArgs.equipment_import_token,e=serverArgs.equipment_import;const ok=mutate(d=>{d.equipments ||= [];const i=d.equipments.findIndex(old=>old.id===e.id);if(i>=0){protectConnected(d.equipments[i],e);d.equipments[i]={...d.equipments[i],...e,position:d.equipments[i].position,rotationDeg:d.equipments[i].rotationDeg};}else d.equipments.push(e);d.equipmentImportToken=token;});if(ok){notify('equipment_applied',{equipmentApplied:token});status('Equipo incorporado. Elige una boquilla para continuar el piping.');}else notify('equipment_error',{equipmentApplied:token});}
  else if(serverArgs.equipment_import_token&&serverArgs.equipment_import_token===design.equipmentImportToken)notify('equipment_applied',{equipmentApplied:design.equipmentImportToken});
  }catch(err){status(err.message,true);}
 });
@@ -2302,6 +2356,7 @@ function openRoute(x=innerWidth-350,y=70){
 }
 function routePort(){
  const p=result.ports.get(rp.value);
+ $('route-nozzle').hidden=!editablePort(p.id);
  rs.disabled=p.nps!=null;if(rs.disabled)rs.value=p.nps;
  rr.disabled=p.endType==='flanged';if(rr.disabled)rr.value=p.rating;
  routeOptions();

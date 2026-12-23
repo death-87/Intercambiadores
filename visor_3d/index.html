@@ -288,7 +288,8 @@
           <select id="edit-nz-rating"></select>
         </div>
       </div>
-      <div class="input-group" id="edit-reducer-control">
+      <button type="button" id="match-nozzle" hidden style="width:100%;padding:9px;background:#126558;color:white;border:none;border-radius:5px">Igualar base y cuello al diámetro de salida</button>
+    <div class="input-group" id="edit-reducer-control">
       <label>Diámetro en el equipo (entrada):</label><select id="edit-base-dia"></select>
       <small>Mayor que la brida: niple con reducción concéntrica. Igual: niple recto.</small>
     </div>
@@ -3638,6 +3639,7 @@
       refreshNozzlePicker();
 
       const data = selectedNozzle.userData;
+      document.getElementById('match-nozzle').hidden=!pipingMode||data.connectionType!=='flanged'||data.reliefValve?.enabled||data.davitCover?.enabled;
       document.getElementById('editor-panel').style.display = 'block';
       document.getElementById('edit-nz-name').value = data.tagName;
       for (const [key, angle] of [['ns', data.angleNS], ['fs', data.angleFS],
@@ -3934,6 +3936,13 @@
     document.getElementById('edit-nz-direction').addEventListener('change', event => {
       rebuildSelectedNozzle({direction: event.target.value});
     });
+    document.getElementById('match-nozzle').onclick=()=>{
+      if(!selectedNozzle||readOnly||saving||!pipingMode)return;
+      const i=Number(editDia.value);
+      if(!FLANGED_DIAMETER_INDEXES.includes(i))return;
+      rebuildSelectedNozzle({diaIndex:i,baseDiaIndex:i,pipeDiaIndex:i});
+      document.getElementById('edit-nz-dia').scrollIntoView({block:'center'});
+    };
     editDia.addEventListener('change', (e) => {
       if(!selectedNozzle) return;
       rebuildSelectedNozzle({diaIndex: Number(e.target.value)});
@@ -5035,6 +5044,16 @@
         loadAssemblyDesign(args.initial_data, args.selected_tag);
         clearTimeout(changeTimer);queuedChange=null;
         setupDraftRecovery(args);
+        const focusPort=pipingMode&&args.initial_data?._focusPipingPort;
+        if(focusPort){
+          const nozzle=nozzlesList.find(n=>n.userData.pipingId===focusPort||
+            (n.userData.reliefValve?.enabled&&n.userData.pipingId+'_rv'===focusPort));
+          if(nozzle){
+            selectNozzle(nozzle);
+            focusSelectedComponent(nozzle);
+            requestAnimationFrame(()=>document.getElementById('edit-nz-dia').scrollIntoView({block:'center'}));
+          }
+        }
         loadedSelectionToken = selectionToken;
         loading = false;
         initialized = true;

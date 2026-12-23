@@ -107,7 +107,7 @@
 </details>
 <div id="continuation" class="buttons"></div>
 <details class="control-section" id="section-components">
-<summary class="section">Conexión del seleccionado</summary><select id="component-list" aria-label="Componente seleccionado" hidden></select><label for="attach-port">Acoplar la entrada a</label><select id="attach-port"></select><button id="attach" type="button">Acoplar componente y continuación</button><button id="clear" style="width:100%;margin-top:7px">Quitar selección</button>
+<summary class="section">Conexión del seleccionado · Acoplar</summary><select id="component-list" aria-label="Componente seleccionado" hidden></select><label for="attach-port">Acoplar la entrada a</label><select id="attach-port"></select><button id="attach-nozzle" type="button" hidden>Editar boquilla de destino</button><button id="attach" type="button">Acoplar componente y continuación</button><button id="clear" style="width:100%;margin-top:7px">Quitar selección</button>
 </details>
 <div class="buttons commit-row"><button class="primary" id="add">+ Agregar al extremo</button><button id="apply" hidden disabled>Aplicar cambios al seleccionado</button></div>
    </div>
@@ -131,7 +131,10 @@
 <label for="title">Nombre de la línea / proyecto</label><input id="title" maxlength="120" value="Nueva línea de piping"><label for="direction">Dirección de inicio de la línea principal</label><select id="direction"><option>+X</option><option>-X</option><option>+Y</option><option>-Y</option><option>+Z</option><option>-Z</option></select>
 </details>
 <details class="control-section" id="section-equipment">
-<summary class="section">EQUIPOS DEL ENSAMBLAJE</summary><label for="equipment">Equipo</label><select id="equipment"></select><div class="row"><div><label for="equipment-x">X (mm)</label><input id="equipment-x" type="number" value="0"></div><div><label for="equipment-y">Y (mm)</label><input id="equipment-y" type="number" value="0"></div></div><div class="row"><div><label for="equipment-z">Z (mm)</label><input id="equipment-z" type="number" value="0"></div><div><label for="equipment-rotation">Giro Z (°)</label><input id="equipment-rotation" type="number" value="0"></div></div><div class="buttons"><button class="primary" id="equipment-edit">Editar forma y componentes</button><button id="equipment-apply" hidden>Mover / girar equipo y sus líneas</button><button id="equipment-remove">Eliminar equipo sin conexiones</button></div><div class="note">Crea o edita equipos en «Herramientas de equipo», sobre este editor. Los puntos verdes de sus boquillas permiten conectar piping.</div>
+<summary class="section">EQUIPOS DEL ENSAMBLAJE</summary><label for="equipment">Equipo</label><select id="equipment"></select>
+<div id="equipment-nozzles" hidden><label for="equipment-port">Boquilla · diámetro y clase</label><select id="equipment-port"></select>
+<button id="equipment-port-edit" type="button" style="width:100%;margin:6px 0">Editar boquilla seleccionada</button>
+<div class="note" id="equipment-port-note"></div></div><div class="row"><div><label for="equipment-x">X (mm)</label><input id="equipment-x" type="number" value="0"></div><div><label for="equipment-y">Y (mm)</label><input id="equipment-y" type="number" value="0"></div></div><div class="row"><div><label for="equipment-z">Z (mm)</label><input id="equipment-z" type="number" value="0"></div><div><label for="equipment-rotation">Giro Z (°)</label><input id="equipment-rotation" type="number" value="0"></div></div><div class="buttons"><button class="primary" id="equipment-edit">Editar forma y componentes</button><button id="equipment-apply" hidden>Mover / girar equipo y sus líneas</button><button id="equipment-remove">Eliminar equipo sin conexiones</button></div><div class="note">Crea o edita equipos en «Herramientas de equipo», sobre este editor. Los puntos verdes de sus boquillas permiten conectar piping.</div>
 </details>
 <details class="control-section" id="section-external">
 <summary class="section">ELEMENTOS EXTERNOS</summary><label><input id="supports-lock" type="checkbox" style="width:auto"> Bloquear todos los soportes</label><p class="note" id="supports-lock-info">Los soportes están desbloqueados.</p>
@@ -238,6 +241,7 @@
 <dialog id="route" aria-label="Dibujo continuo">
 <header><strong>Continuar trazado</strong><button id="route-close" aria-label="Cerrar">×</button></header>
 <label>Conexión<select id="route-port"></select></label>
+<button type="button" id="route-nozzle" hidden>Editar boquilla del equipo</button>
 <div class="pair"><label>NPS<select id="route-size"></select></label><label>Clase de brida<select id="route-rating"></select></label></div>
 <label>Componente<select id="route-kind"></select></label>
 <div class="pair"><label id="route-mm-box">Largo (mm)<input id="route-mm" type="number" step="any" min="10" value="1000"></label>
@@ -247,4 +251,4 @@
 <button class="primary" id="route-add">Agregar y continuar ↵</button>
 <small>Enter agrega · R gira 90° · Esc cierra. Medidas de referencia sin descontar inserción ni roscado.</small>
 </dialog>
-<script type="module" src="editor.mjs?v=27"></script></body></html>
+<script type="module" src="editor.mjs?v=28"></script></body></html>
